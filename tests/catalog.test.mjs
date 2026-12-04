@@ -112,7 +112,7 @@ test('agy models match verified 2026-12-03 CLI catalog including orchestrators a
   assert.equal(carbon.source, 'cli');
   assert.equal(carbon.checked, '2026-12-03');
   assert.equal(carbon.tier, 'principal');
-  assert.equal(carbon.rank, 3);
+  assert.equal(carbon.rank, 5);
   assert.deepEqual(carbon.variants, [
     'gemini-4-carbon-low',
     'gemini-4-carbon-medium',
@@ -123,6 +123,7 @@ test('agy models match verified 2026-12-03 CLI catalog including orchestrators a
   const sonnet = byId.get('claude-sonnet-5-5');
   assert.ok(sonnet);
   assert.equal(sonnet.tier, 'senior');
+  assert.equal(sonnet.rank, 4);
   assert.deepEqual(sonnet.variants, [
     'claude-sonnet-5-5-low',
     'claude-sonnet-5-5-medium',
@@ -132,6 +133,7 @@ test('agy models match verified 2026-12-03 CLI catalog including orchestrators a
   const opus = byId.get('claude-opus-5-5');
   assert.ok(opus);
   assert.equal(opus.tier, 'principal');
+  assert.equal(opus.rank, 7);
   assert.deepEqual(opus.variants, [
     'claude-opus-5-5-low',
     'claude-opus-5-5-medium',
@@ -141,22 +143,44 @@ test('agy models match verified 2026-12-03 CLI catalog including orchestrators a
   const orchNeon = byId.get('gemini-pro-orchestrator-neon');
   assert.ok(orchNeon);
   assert.equal(orchNeon.tier, 'senior');
+  assert.equal(orchNeon.rank, 3);
 
   const orchCarbon = byId.get('gemini-pro-orchestrator');
   assert.ok(orchCarbon);
   assert.equal(orchCarbon.tier, 'principal');
+  assert.equal(orchCarbon.rank, 6);
 
   const orchArgon = byId.get('gemini-pro-orchestrator-argon');
   assert.ok(orchArgon);
   assert.equal(orchArgon.status, 'deprecated');
+  assert.equal(orchArgon.rank, 8);
 
   const argon = agyModels.find((m) => m.id.includes('argon') && m.status === 'removed');
   assert.ok(argon, 'removed Argon entry must exist');
   assert.equal(argon.status_date, '2026-11-30');
+  assert.equal(argon.rank, 9);
 
   const flash = agyModels.find((m) => m.id.includes('flash') && m.status === 'removed');
   assert.ok(flash, 'removed Flash entry must exist');
   assert.equal(flash.status_date, '2026-11-30');
+  assert.equal(flash.rank, 10);
+});
+
+test('active models sorted by rank have non-decreasing tierIndex per tool', () => {
+  const { tools, models } = loadCatalog();
+  for (const tool of tools) {
+    const active = models
+      .filter((m) => m.tool === tool.id && m.status === 'active')
+      .sort((a, b) => a.rank - b.rank);
+    for (let i = 1; i < active.length; i++) {
+      const prev = active[i - 1];
+      const curr = active[i];
+      assert.ok(
+        tierIndex(prev.tier) <= tierIndex(curr.tier),
+        `${tool.id}: rank ${prev.rank} (${prev.id}, ${prev.tier}) precedes rank ${curr.rank} (${curr.id}, ${curr.tier})`,
+      );
+    }
+  }
 });
 
 test('validateCatalog reports invalid tier name', () => {
