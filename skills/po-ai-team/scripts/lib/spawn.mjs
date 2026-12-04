@@ -138,13 +138,34 @@ export function spawnToolDetached(exe, args = [], opts = {}) {
   }
 
   try {
-    const child = spawn(command, spawnArgs, {
+    let launchCmd = command;
+    let launchArgs = spawnArgs;
+    let launchExtra = extraOpts;
+
+    // On Windows, spawning cmd.exe directly with detached:true drops stdout/stderr
+    // from console children (like node.exe inside npm .cmd shims). Relay through a
+    // detached node process that pipes cmd.exe's output to the inherited log fd.
+    if (isWinCmd(exe) && logFile) {
+      const relayScript =
+        "const {spawn}=require('node:child_process');" +
+        'const spec=JSON.parse(process.argv[1]);' +
+        "const c=spawn(spec.command,spec.args,{stdio:['ignore','pipe','pipe'],windowsVerbatimArguments:true,windowsHide:true});" +
+        'c.stdout.pipe(process.stdout);' +
+        'c.stderr.pipe(process.stderr);' +
+        "c.on('error',(e)=>{process.stderr.write(String(e)+'\\n');process.exit(1);});" +
+        "c.on('close',(code)=>process.exit(code??1));";
+      launchCmd = process.execPath;
+      launchArgs = ['-e', relayScript, JSON.stringify({ command, args: spawnArgs })];
+      launchExtra = {};
+    }
+
+    const child = spawn(launchCmd, launchArgs, {
       cwd,
       env: env ?? process.env,
       stdio,
       detached: true,
       windowsHide: true,
-      ...extraOpts,
+      ...launchExtra,
     });
     child.unref();
     return { pid: child.pid };

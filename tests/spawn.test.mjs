@@ -109,6 +109,37 @@ test('spawnToolDetached launches process and writes output to logFile', async ()
     }
     assert.match(content, /OK/);
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+test(
+  'spawnToolDetached captures output from a .cmd shim on win32',
+  { skip: process.platform !== 'win32' },
+  async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'po-ai-team-spawn-cmd-'));
+    const logFile = path.join(tmpDir, 'out.log');
+    try {
+      const { pid } = spawnToolDetached(fakeCmd, ['-p', 'hello world'], {
+        cwd: tmpDir,
+        logFile,
+        env: { ...process.env, FAKE_MODE: 'ok' },
+      });
+      assert.equal(typeof pid, 'number');
+      assert.ok(pid > 0);
+
+      const deadline = Date.now() + 5000;
+      let content = '';
+      while (Date.now() < deadline) {
+        if (fs.existsSync(logFile)) {
+          content = fs.readFileSync(logFile, 'utf8');
+          if (content.includes('OK')) break;
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.match(content, /OK/);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  },
+);
