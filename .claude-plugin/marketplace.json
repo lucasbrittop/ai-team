@@ -1,0 +1,17 @@
+{
+  "name": "po-ai-team",
+  "owner": {
+    "name": "Lucas Britto"
+  },
+  "metadata": {
+    "description": "Official marketplace for po-ai-team — run your AI coding tools as one tiered team."
+  },
+  "plugins": [
+    {
+      "name": "po-ai-team",
+      "source": "./",
+      "version": "0.1.0",
+      "description": "Run your AI coding tools as one team: a PO agent that never codes dispatches work to cheaper models by tier and falls back when quota runs out."
+    }
+  ]
+}
