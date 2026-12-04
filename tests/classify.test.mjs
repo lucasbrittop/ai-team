@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadCatalog } from '../skills/po-ai-team/scripts/lib/catalog.mjs';
+import { classifyOutput } from '../skills/po-ai-team/scripts/lib/classify.mjs';
+
+const { tools } = loadCatalog();
+const agy = tools.find((t) => t.id === 'agy');
+
+test('classifyOutput detects quota errors', () => {
+  assert.equal(classifyOutput(agy, 'Error 429 RESOURCE_EXHAUSTED', 1), 'quota');
+  assert.equal(classifyOutput(agy, 'resource_exhausted: try again tomorrow', 1), 'quota');
+});
+
+test('classifyOutput detects no_access errors and prioritizes them over quota', () => {
+  assert.equal(
+    classifyOutput(agy, '403 PERMISSION_DENIED model not available for your plan', 1),
+    'no_access',
+  );
+  assert.equal(
+    classifyOutput(agy, '403 not available for your plan (429)', 1),
+    'no_access',
+  );
+});
+
+test('classifyOutput detects needs_login errors', () => {
+  assert.equal(classifyOutput(agy, '401 UNAUTHENTICATED: please login', 1), 'needs_login');
+});
+
+test('classifyOutput returns ok on exit 0 with no error patterns and error otherwise', () => {
+  assert.equal(classifyOutput(agy, 'all good', 0), 'ok');
+  assert.equal(classifyOutput(agy, 'boom', 1), 'error');
+  assert.equal(classifyOutput(agy, 'boom', null), 'error');
+});
