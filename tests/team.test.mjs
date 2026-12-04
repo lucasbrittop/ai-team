@@ -1,0 +1,254 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  TeamError,
+  teamPath,
+  readTeam,
+  writeTeam,
+  nextModel,
+  markModel,
+} from '../skills/po-ai-team/scripts/lib/team.mjs';
+import { spawnTool } from '../skills/po-ai-team/scripts/lib/spawn.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const teamCli = path.resolve(__dirname, '..', 'skills', 'po-ai-team', 'scripts', 'team.mjs');
+
+function makeTempHome() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'po-ai-team-home-'));
+}
+
+function withTempHome(fn) {
+  return async () => {
+    const tmp = makeTempHome();
+    const prev = process.env.PO_AI_TEAM_HOME;
+    process.env.PO_AI_TEAM_HOME = tmp;
+    try {
+      await fn(tmp);
+    } finally {
+      if (prev === undefined) delete process.env.PO_AI_TEAM_HOME;
+      else process.env.PO_AI_TEAM_HOME = prev;
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  };
+}
+
+function baseTeam(models) {
+  return {
+    version: 1,
+    updated: '2026-12-03T12:00:00Z',
+    po: { tool: 'claude', model: 'claude-sonnet-5-5' },
+    allow_po_model_autonomous: false,
+    tools: {
+      agy: {
+        path: 'agy.exe',
+        version: '1.0.0',
+        plan: 'pro',
+        autonomous_consent: true,
+      },
+      codex: {
+        path: 'codex.cmd',
+        version: '1.0.0',
+        plan: 'plus',
+        autonomous_consent: false,
+      },
+      claude: {
+        path: 'claude.exe',
+        version: '1.0.0',
+        plan: 'pro',
+        autonomous_consent: false,
+      },
+    },
+    models,
+  };
+}
+
+function m(overrides) {
+  return {
+    tool: 'agy',
+    id: 'gemini-4-neon',
+    variant: 'gemini-4-neon-high',
+    tier: 'mid',
+    status: 'available',
+    reason: null,
+    checked: '2026-12-03',
+    quota_until: null,
+    po_quota: false,
+    ...overrides,
+  };
+}
+
+const NOW = new Date('2026-12-03T12:00:00Z');
+const TOMORROW = '2026-12-04T12:00:00Z';
+const YESTERDAY = '2026-12-02T12:00:00Z';
+
+test('teamPath uses PO_AI_TEAM_HOME when set', withTempHome(async (tmp) => {
+  assert.equal(teamPath(), path.join(tmp, 'team.json'));
+}));
+
+test('writeTeam creates directory and readTeam loads team back', withTempHome(async (tmp) => {
+  const nested = path.join(tmp, 'nested', 'dir');
+  process.env.PO_AI_TEAM_HOME = nested;
+  const team = baseTeam([m()]);
+  writeTeam(team);
+  assert.ok(fs.existsSync(path.join(nested, 'team.json')));
+  const loaded = readTeam();
+  assert.deepEqual(loaded, team);
+}));
+
+test('nextModel prefers same tier before escalating', () => {
+  const team = baseTeam([
+    m({ tool: 'agy', id: 'neon', variant: 'neon-high', tier: 'mid', status: 'quota', quota_until: TOMORROW }),
+    m({ tool: 'codex', id: 'terra', variant: 'terra', tier: 'mid', status: 'available' }),
+    m({ tool: 'agy', id: 'sonnet', variant: 'sonnet-med', tier: 'senior', status: 'available' }),
+  ]);
+  const pick = nextModel(team, { tier: 'mid', now: NOW });
+  assert.ok(pick);
+  assert.equal(`${pick.tool}:${pick.id}`, 'codex:terra');
+});
+
+test('nextModel escalates tier when current tier is exhausted', () => {
+  const team = baseTeam([
+    m({ tool: 'agy', id: 'hydrogen', variant: 'hydrogen-high', tier: 'junior', status: 'quota', quota_until: TOMORROW }),
+    m({ tool: 'agy', id: 'neon', variant: 'neon-high', tier: 'mid', status: 'available' }),
+  ]);
+  const pick = nextModel(team, { tier: 'junior', now: NOW });
+  assert.ok(pick);
+  assert.equal(`${pick.tool}:${pick.id}`, 'agy:neon');
+});
+
+test('nextModel never returns unavailable models', () => {
+  const team = baseTeam([
+    m({ tool: 'agy', id: 'carbon', variant: 'carbon-med', tier: 'principal', status: 'unavailable', reason: 'no access' }),
+  ]);
+  const pick = nextModel(team, { tier: 'principal', now: NOW });
+  assert.equal(pick, null);
+});
+
+test('nextModel excludes po_quota by default and includes when allowPoQuota is true', () => {
+  const team = baseTeam([
+    m({ tool: 'claude', id: 'opus', variant: 'claude-opus-5-5', tier: 'principal', status: 'available', po_quota: true }),
+  ]);
+  assert.equal(nextModel(team, { tier: 'principal', now: NOW }), null);
+  const pick = nextModel(team, { tier: 'principal', allowPoQuota: true, now: NOW });
+  assert.ok(pick);
+  assert.equal(`${pick.tool}:${pick.id}`, 'claude:opus');
+});
+
+test('nextModel treats expired quota as available', () => {
+  const team = baseTeam([
+    m({ tool: 'agy', id: 'neon', variant: 'neon-high', tier: 'mid', status: 'quota', quota_until: YESTERDAY }),
+    m({ tool: 'codex', id: 'terra', variant: 'terra', tier: 'mid', status: 'available' }),
+  ]);
+  const pick = nextModel(team, { tier: 'mid', now: NOW });
+  assert.ok(pick);
+  assert.equal(`${pick.tool}:${pick.id}`, 'agy:neon');
+});
+
+test('nextModel respects exclude list', () => {
+  const team = baseTeam([
+    m({ tool: 'agy', id: 'neon', variant: 'neon-high', tier: 'mid', status: 'available' }),
+    m({ tool: 'codex', id: 'terra', variant: 'terra', tier: 'mid', status: 'available' }),
+  ]);
+  const pick = nextModel(team, { tier: 'mid', exclude: ['agy:neon'], now: NOW });
+  assert.ok(pick);
+  assert.equal(`${pick.tool}:${pick.id}`, 'codex:terra');
+});
+
+test('markModel updates model status, reason, and quota_until', () => {
+  const team = baseTeam([
+    m({ tool: 'agy', id: 'neon', variant: 'neon-high', tier: 'mid', status: 'available' }),
+  ]);
+  const updated = markModel(team, 'agy:neon', {
+    status: 'quota',
+    reason: '429 RESOURCE_EXHAUSTED',
+    quota_until: TOMORROW,
+  });
+  assert.equal(updated.models[0].status, 'quota');
+  assert.equal(updated.models[0].reason, '429 RESOURCE_EXHAUSTED');
+  assert.equal(updated.models[0].quota_until, TOMORROW);
+});
+
+test('readTeam throws TeamError for missing, corrupt, and old_version files', withTempHome(async (tmp) => {
+  assert.throws(
+    () => readTeam(),
+    (err) => err instanceof TeamError && err.code === 'missing' && /run setup/i.test(err.message),
+  );
+
+  fs.writeFileSync(path.join(tmp, 'team.json'), '{not valid json', 'utf8');
+  assert.throws(
+    () => readTeam(),
+    (err) => err instanceof TeamError && err.code === 'corrupt' && /run setup/i.test(err.message),
+  );
+
+  fs.writeFileSync(path.join(tmp, 'team.json'), JSON.stringify({ version: 0, models: [], tools: {} }), 'utf8');
+  assert.throws(
+    () => readTeam(),
+    (err) => err instanceof TeamError && err.code === 'old_version' && /run setup/i.test(err.message),
+  );
+}));
+
+test('CLI team.mjs show exits 5 with "run setup" on missing/corrupt/old_version', withTempHome(async (tmp) => {
+  const env = { ...process.env, PO_AI_TEAM_HOME: tmp };
+
+  const missingRes = await spawnTool(process.execPath, [teamCli, 'show'], { env });
+  assert.equal(missingRes.code, 5);
+  assert.match(missingRes.output, /run setup/i);
+  assert.doesNotMatch(missingRes.output, /\n\s+at /);
+
+  fs.writeFileSync(path.join(tmp, 'team.json'), 'broken', 'utf8');
+  const corruptRes = await spawnTool(process.execPath, [teamCli, 'show'], { env });
+  assert.equal(corruptRes.code, 5);
+  assert.match(corruptRes.output, /run setup/i);
+
+  fs.writeFileSync(path.join(tmp, 'team.json'), JSON.stringify({ version: 0, models: [], tools: {} }), 'utf8');
+  const oldRes = await spawnTool(process.execPath, [teamCli, 'show'], { env });
+  assert.equal(oldRes.code, 5);
+  assert.match(oldRes.output, /run setup/i);
+}));
+
+test('CLI team.mjs supports next, mark, show, and exit 6 on NONE', withTempHome(async (tmp) => {
+  const env = { ...process.env, PO_AI_TEAM_HOME: tmp };
+  const team = baseTeam([
+    m({ tool: 'agy', id: 'hydrogen', variant: 'hydrogen-high', tier: 'junior', status: 'available' }),
+    m({ tool: 'agy', id: 'neon', variant: 'neon-high', tier: 'mid', status: 'available' }),
+    m({ tool: 'claude', id: 'opus', variant: 'claude-opus-5-5', tier: 'principal', status: 'available', po_quota: true }),
+  ]);
+  writeTeam(team);
+
+  const showRes = await spawnTool(process.execPath, [teamCli, 'show'], { env });
+  assert.equal(showRes.code, 0);
+  assert.match(showRes.output, /junior/i);
+  assert.match(showRes.output, /agy:hydrogen/);
+  assert.match(showRes.output, /agy:neon/);
+
+  const nextRes = await spawnTool(process.execPath, [teamCli, 'next', '--tier', 'junior'], { env });
+  assert.equal(nextRes.code, 0);
+  assert.equal(JSON.parse(nextRes.output).id, 'hydrogen');
+
+  const markRes = await spawnTool(
+    process.execPath,
+    [teamCli, 'mark', 'agy:hydrogen', 'quota', '--reason', '429', '--until', '2099-01-01T00:00:00Z'],
+    { env },
+  );
+  assert.equal(markRes.code, 0);
+
+  const nextAfterMark = await spawnTool(
+    process.execPath,
+    [teamCli, 'next', '--tier', 'junior', '--exclude', 'agy:neon'],
+    { env },
+  );
+  assert.equal(nextAfterMark.code, 6);
+  assert.equal(nextAfterMark.output.trim(), 'NONE');
+
+  const nextPoQuota = await spawnTool(
+    process.execPath,
+    [teamCli, 'next', '--tier', 'junior', '--exclude', 'agy:neon', '--allow-po-quota'],
+    { env },
+  );
+  assert.equal(nextPoQuota.code, 0);
+  assert.equal(JSON.parse(nextPoQuota.output).id, 'opus');
+}));
