@@ -1,0 +1,388 @@
+[
+  {
+    "id": "agy",
+    "name": "Antigravity CLI",
+    "vendor": "Google",
+    "binaries": {
+      "win": ["agy.exe", "agy"],
+      "posix": ["agy"]
+    },
+    "known_paths": {
+      "win": ["%LOCALAPPDATA%\\agy\\bin\\agy.exe"],
+      "mac": ["~/.local/bin/agy", "/usr/local/bin/agy"],
+      "linux": ["~/.local/bin/agy", "/usr/local/bin/agy"]
+    },
+    "version_args": ["--version"],
+    "list_models_args": ["models"],
+    "list_models_parse": "first_column",
+    "headless": {
+      "base": ["-p", "{prompt}", "--model", "{model}", "--print-timeout", "0"],
+      "autonomous": ["--mode", "accept-edits", "--dangerously-skip-permissions"],
+      "safe": ["--mode", "accept-edits"]
+    },
+    "quota_patterns": [
+      "429",
+      "RESOURCE_EXHAUSTED",
+      "quota",
+      "rate limit",
+      "too many requests",
+      "exhausted"
+    ],
+    "no_access_patterns": [
+      "403",
+      "PERMISSION_DENIED",
+      "not available for your plan",
+      "model not found",
+      "does not have access",
+      "not allowed",
+      "upgrade your plan"
+    ],
+    "login_patterns": [
+      "401",
+      "UNAUTHENTICATED",
+      "not logged in",
+      "please login",
+      "agy login",
+      "authentication required"
+    ],
+    "docs_url": "https://antigravity.google/docs/cli",
+    "source": "cli",
+    "checked": "2026-12-03"
+  },
+  {
+    "id": "codex",
+    "name": "OpenAI Codex CLI",
+    "vendor": "OpenAI",
+    "binaries": {
+      "win": ["codex.cmd", "codex.exe", "codex"],
+      "posix": ["codex"]
+    },
+    "known_paths": {
+      "win": ["%APPDATA%\\npm\\codex.cmd"],
+      "mac": ["/opt/homebrew/bin/codex", "/usr/local/bin/codex"],
+      "linux": ["~/.npm-global/bin/codex", "/usr/local/bin/codex"]
+    },
+    "version_args": ["--version"],
+    "list_models_args": null,
+    "list_models_parse": null,
+    "headless": {
+      "base": ["exec", "--model", "{model}", "{prompt}"],
+      "autonomous": ["--dangerously-bypass-approvals-and-sandbox"],
+      "safe": ["--sandbox", "workspace-write"]
+    },
+    "quota_patterns": [
+      "429",
+      "rate_limit_exceeded",
+      "insufficient_quota",
+      "quota",
+      "usage limit",
+      "too many requests"
+    ],
+    "no_access_patterns": [
+      "403",
+      "model_not_found",
+      "does not exist or you do not have access",
+      "not available on your plan",
+      "not supported for your account"
+    ],
+    "login_patterns": [
+      "401",
+      "invalid_api_key",
+      "not logged in",
+      "codex login",
+      "authentication required",
+      "unauthorized"
+    ],
+    "docs_url": "https://developers.openai.com/codex/cli/",
+    "source": "docs",
+    "checked": "2026-12-03"
+  },
+  {
+    "id": "grok",
+    "name": "Grok Build CLI",
+    "vendor": "xAI",
+    "binaries": {
+      "win": ["grok.exe", "grok.cmd", "grok"],
+      "posix": ["grok"]
+    },
+    "known_paths": {
+      "win": ["%USERPROFILE%\\.grok\\bin\\grok.exe", "%LOCALAPPDATA%\\grok\\bin\\grok.exe"],
+      "mac": ["~/.grok/bin/grok", "~/.local/bin/grok"],
+      "linux": ["~/.grok/bin/grok", "~/.local/bin/grok"]
+    },
+    "version_args": ["--version"],
+    "list_models_args": ["models"],
+    "list_models_parse": "first_column",
+    "headless": {
+      "base": ["-p", "{prompt}", "-m", "{model}"],
+      "autonomous": ["--always-approve"],
+      "safe": null
+    },
+    "quota_patterns": [
+      "429",
+      "rate limit",
+      "quota",
+      "too many requests",
+      "exhausted",
+      "credit limit"
+    ],
+    "no_access_patterns": [
+      "403",
+      "model not found",
+      "not available",
+      "permission denied",
+      "upgrade your plan"
+    ],
+    "login_patterns": [
+      "401",
+      "not logged in",
+      "grok login",
+      "unauthorized",
+      "invalid api key",
+      "authentication required"
+    ],
+    "docs_url": "https://docs.x.ai/docs/cli",
+    "source": "docs",
+    "checked": "2026-12-03"
+  },
+  {
+    "id": "copilot",
+    "name": "GitHub Copilot CLI",
+    "vendor": "GitHub",
+    "binaries": {
+      "win": ["copilot.cmd", "copilot.exe", "copilot"],
+      "posix": ["copilot"]
+    },
+    "known_paths": {
+      "win": ["%APPDATA%\\npm\\copilot.cmd", "%LOCALAPPDATA%\\Programs\\copilot\\copilot.exe"],
+      "mac": ["/opt/homebrew/bin/copilot", "/usr/local/bin/copilot"],
+      "linux": ["~/.local/bin/copilot", "/usr/local/bin/copilot"]
+    },
+    "version_args": ["--version"],
+    "list_models_args": null,
+    "list_models_parse": null,
+    "headless": {
+      "base": ["-p", "{prompt}", "--model", "{model}"],
+      "autonomous": ["--allow-all-tools"],
+      "safe": ["--assisted-approval"]
+    },
+    "quota_patterns": [
+      "429",
+      "rate limit",
+      "premium request",
+      "quota",
+      "allowance exceeded",
+      "too many requests"
+    ],
+    "no_access_patterns": [
+      "403",
+      "model not available",
+      "not enabled",
+      "organization policy",
+      "copilot subscription",
+      "not supported"
+    ],
+    "login_patterns": [
+      "401",
+      "not authenticated",
+      "login required",
+      "gh auth",
+      "unauthorized",
+      "sign in"
+    ],
+    "docs_url": "https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-copilot-cli",
+    "source": "docs",
+    "checked": "2026-12-03"
+  },
+  {
+    "id": "claude",
+    "name": "Claude Code",
+    "vendor": "Anthropic",
+    "binaries": {
+      "win": ["claude.exe", "claude.cmd", "claude"],
+      "posix": ["claude"]
+    },
+    "known_paths": {
+      "win": ["%USERPROFILE%\\.local\\bin\\claude.exe", "%APPDATA%\\npm\\claude.cmd"],
+      "mac": ["~/.local/bin/claude", "/usr/local/bin/claude"],
+      "linux": ["~/.local/bin/claude", "/usr/local/bin/claude"]
+    },
+    "version_args": ["--version"],
+    "list_models_args": null,
+    "list_models_parse": null,
+    "headless": {
+      "base": ["-p", "{prompt}", "--model", "{model}"],
+      "autonomous": ["--dangerously-skip-permissions"],
+      "safe": ["--permission-mode", "acceptEdits"]
+    },
+    "quota_patterns": [
+      "429",
+      "rate_limit_error",
+      "usage limit",
+      "limit reached",
+      "quota",
+      "overloaded_error",
+      "too many requests"
+    ],
+    "no_access_patterns": [
+      "403",
+      "not_found_error",
+      "model not available",
+      "not available for your plan",
+      "does not have access",
+      "permission_error"
+    ],
+    "login_patterns": [
+      "401",
+      "authentication_error",
+      "not logged in",
+      "please run /login",
+      "claude login",
+      "invalid api key"
+    ],
+    "docs_url": "https://docs.anthropic.com/en/docs/claude-code/cli-reference",
+    "source": "docs",
+    "checked": "2026-12-03"
+  },
+  {
+    "id": "qwen",
+    "name": "Qwen Code",
+    "vendor": "Alibaba / Qwen",
+    "binaries": {
+      "win": ["qwen.cmd", "qwen.exe", "qwen"],
+      "posix": ["qwen"]
+    },
+    "known_paths": {
+      "win": ["%APPDATA%\\npm\\qwen.cmd"],
+      "mac": ["/opt/homebrew/bin/qwen", "/usr/local/bin/qwen"],
+      "linux": ["~/.npm-global/bin/qwen", "/usr/local/bin/qwen"]
+    },
+    "version_args": ["--version"],
+    "list_models_args": null,
+    "list_models_parse": null,
+    "headless": {
+      "base": ["-p", "{prompt}", "--model", "{model}"],
+      "autonomous": ["--approval-mode", "yolo"],
+      "safe": ["--approval-mode", "auto-edit"]
+    },
+    "quota_patterns": [
+      "429",
+      "rate limit",
+      "quota",
+      "throttling",
+      "too many requests",
+      "exhausted"
+    ],
+    "no_access_patterns": [
+      "403",
+      "model not found",
+      "access denied",
+      "not available",
+      "invalidmodel"
+    ],
+    "login_patterns": [
+      "401",
+      "unauthorized",
+      "not logged in",
+      "authentication required",
+      "invalid api key"
+    ],
+    "docs_url": "https://github.com/QwenLM/qwen-code",
+    "source": "docs",
+    "checked": "2026-12-03"
+  },
+  {
+    "id": "cursor",
+    "name": "Cursor CLI",
+    "vendor": "Cursor",
+    "binaries": {
+      "win": ["agent.cmd", "agent.exe", "agent"],
+      "posix": ["agent", "cursor-agent"]
+    },
+    "known_paths": {
+      "win": ["%LOCALAPPDATA%\\cursor-agent\\agent.cmd", "%USERPROFILE%\\.local\\bin\\agent.exe"],
+      "mac": ["~/.local/bin/agent", "/usr/local/bin/agent"],
+      "linux": ["~/.local/bin/agent", "/usr/local/bin/agent"]
+    },
+    "version_args": ["--version"],
+    "list_models_args": ["--list-models"],
+    "list_models_parse": "first_column",
+    "headless": {
+      "base": ["-p", "{prompt}", "--model", "{model}"],
+      "autonomous": ["--force", "--trust"],
+      "safe": null
+    },
+    "quota_patterns": [
+      "429",
+      "rate limit",
+      "usage limit",
+      "quota",
+      "too many requests",
+      "fast requests"
+    ],
+    "no_access_patterns": [
+      "403",
+      "model not available",
+      "upgrade your plan",
+      "not enabled",
+      "permission denied"
+    ],
+    "login_patterns": [
+      "401",
+      "not logged in",
+      "agent login",
+      "authentication required",
+      "unauthorized"
+    ],
+    "docs_url": "https://docs.cursor.com/cli/overview",
+    "source": "docs",
+    "checked": "2026-12-03"
+  },
+  {
+    "id": "opencode",
+    "name": "OpenCode",
+    "vendor": "OpenCode",
+    "binaries": {
+      "win": ["opencode.cmd", "opencode.exe", "opencode"],
+      "posix": ["opencode"]
+    },
+    "known_paths": {
+      "win": ["%USERPROFILE%\\.opencode\\bin\\opencode.exe", "%APPDATA%\\npm\\opencode.cmd"],
+      "mac": ["~/.opencode/bin/opencode", "/opt/homebrew/bin/opencode"],
+      "linux": ["~/.opencode/bin/opencode", "~/.local/bin/opencode"]
+    },
+    "version_args": ["--version"],
+    "list_models_args": ["models"],
+    "list_models_parse": "lines",
+    "headless": {
+      "base": ["run", "--model", "{model}", "{prompt}"],
+      "autonomous": ["--auto"],
+      "safe": []
+    },
+    "quota_patterns": [
+      "429",
+      "rate limit",
+      "quota",
+      "insufficient_quota",
+      "too many requests",
+      "usage limit"
+    ],
+    "no_access_patterns": [
+      "403",
+      "model not found",
+      "not available",
+      "permission denied",
+      "provider not configured"
+    ],
+    "login_patterns": [
+      "401",
+      "unauthorized",
+      "opencode auth login",
+      "api key",
+      "not authenticated"
+    ],
+    "docs_url": "https://opencode.ai/docs/cli/",
+    "source": "docs",
+    "checked": "2026-12-03"
+  }
+]
