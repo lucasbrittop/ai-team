@@ -1,0 +1,47 @@
+[
+  {
+    "tool": "fake",
+    "id": "fake-a",
+    "name": "Fake A",
+    "tier": "junior",
+    "rank": 1,
+    "variants": ["fake-a"],
+    "default_variant": "fake-a",
+    "summary_en": "Fake junior model.",
+    "summary_pt": "Modelo fake junior.",
+    "status": "active",
+    "status_date": null,
+    "source": "cli",
+    "checked": "2026-12-03"
+  },
+  {
+    "tool": "fake",
+    "id": "fake-b",
+    "name": "Fake B",
+    "tier": "mid",
+    "rank": 2,
+    "variants": ["fake-b"],
+    "default_variant": "fake-b",
+    "summary_en": "Fake mid model.",
+    "summary_pt": "Modelo fake mid.",
+    "status": "active",
+    "status_date": null,
+    "source": "cli",
+    "checked": "2026-12-03"
+  },
+  {
+    "tool": "fake-nosafe",
+    "id": "nosafe-a",
+    "name": "NoSafe A",
+    "tier": "mid",
+    "rank": 1,
+    "variants": ["nosafe-a"],
+    "default_variant": "nosafe-a",
+    "summary_en": "Fake tool without safe mode.",
+    "summary_pt": "Ferramenta fake sem modo seguro.",
+    "status": "active",
+    "status_date": null,
+    "source": "docs",
+    "checked": "2026-12-03"
+  }
+]

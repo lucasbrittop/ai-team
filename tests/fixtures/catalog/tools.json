@@ -1,0 +1,58 @@
+[
+  {
+    "id": "fake",
+    "name": "Fake Tool",
+    "vendor": "Test",
+    "binaries": {
+      "win": ["fake-tool.cmd", "fake-tool.exe"],
+      "posix": ["fake-tool.mjs"]
+    },
+    "known_paths": {
+      "win": ["%FAKE_TOOL_BIN%"],
+      "mac": ["$FAKE_TOOL_BIN"],
+      "linux": ["$FAKE_TOOL_BIN"]
+    },
+    "version_args": ["--version"],
+    "list_models_args": ["models"],
+    "list_models_parse": "first_column",
+    "headless": {
+      "base": ["-p", "{prompt}", "--model", "{model}"],
+      "autonomous": ["--autonomous"],
+      "safe": ["--safe"]
+    },
+    "quota_patterns": ["429", "RESOURCE_EXHAUSTED", "quota"],
+    "no_access_patterns": ["403", "PERMISSION_DENIED", "not available for your plan"],
+    "login_patterns": ["401", "not logged in"],
+    "docs_url": "https://example.com/fake",
+    "source": "cli",
+    "checked": "2026-12-03"
+  },
+  {
+    "id": "fake-nosafe",
+    "name": "Fake Tool Without Safe Mode",
+    "vendor": "Test",
+    "binaries": {
+      "win": ["fake-nosafe.cmd"],
+      "posix": ["fake-nosafe.mjs"]
+    },
+    "known_paths": {
+      "win": ["%FAKE_NOSAFE_BIN%"],
+      "mac": ["$FAKE_NOSAFE_BIN"],
+      "linux": ["$FAKE_NOSAFE_BIN"]
+    },
+    "version_args": ["--version"],
+    "list_models_args": null,
+    "list_models_parse": null,
+    "headless": {
+      "base": ["-p", "{prompt}", "--model", "{model}"],
+      "autonomous": ["--autonomous"],
+      "safe": null
+    },
+    "quota_patterns": ["429", "RESOURCE_EXHAUSTED"],
+    "no_access_patterns": ["403", "PERMISSION_DENIED"],
+    "login_patterns": ["401", "not logged in"],
+    "docs_url": "https://example.com/fake-nosafe",
+    "source": "docs",
+    "checked": "2026-12-03"
+  }
+]
