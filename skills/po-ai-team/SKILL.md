@@ -61,6 +61,7 @@ Follow this loop for every feature or job:
    - Run `watch.mjs` in the background if your agent supports it; otherwise run `watch.mjs` in the foreground and wait.
    - Check the tool's provider manual for stall settings (e.g., `agy` buffers logs until near the end → use `--stall-min 30` for long jobs).
    - `dispatch.mjs` exits `7` if the tool has no safe mode and `autonomous_consent` is false — do not bypass it; pick another tool or ask the user to update consent in setup.
+   - `dispatch.mjs` exits `8` if the model is absent from `team.json`, marked `unavailable`, or in active `quota` — pick an available model with `team.mjs next`.
 5. **Verify:**
    - Read `<job>/report.md` and the tail of `<job>/log.txt` (printed by `watch.mjs`).
    - Stop PO-owned dev servers before running builds so processes do not clash on ports or locks.
@@ -89,11 +90,11 @@ Handle `watch.mjs` exit codes as follows:
 
 | Status | Exit | Action |
 |---|---|---|
-| `FINISHED` | `0` | Verify `report.md`, log tail, and real tests (`watch.mjs` cannot read detached exit codes, so `0` only means no known error pattern matched). |
+| `FINISHED` | `0` | Verify `report.md`, log tail, and real tests. |
 | `QUOTA` | `3` | Run `node <skill-dir>/scripts/team.mjs mark <tool:id> quota --reason "<msg>" [--until <ISO>]`. Pick next via `node <skill-dir>/scripts/team.mjs next --tier <same-tier>` (same tier first, then steps up). Re-dispatch with `--continue`. |
 | `NO_ACCESS` | `4` | Run `node <skill-dir>/scripts/team.mjs mark <tool:id> unavailable --reason "<msg>"`. Pick next via `team.mjs next` and re-dispatch with `--continue`. |
 | `STALLED` | `2` | Watcher killed the hung process tree. Check `git status`, run tests, then re-dispatch with `--continue` (pass `--exclude <tool:id>` if switching models). |
-| `ERROR` | `1` | Inspect the log tail. If login is required, ask the user to log in; otherwise inspect the working tree and re-dispatch with `--continue`. |
+| `ERROR` | `1` | Non-zero exit or login error. Inspect the log tail; if login is required, ask the user to log in; otherwise inspect the working tree and re-dispatch with `--continue`. |
 
 - **Always continue:** Never restart a half-done job from scratch after a quota switch or stall; always pass `--continue`.
 - **Two-strike escalation:** After two failures (stalls or failed verifications) on the same task at one tier, step up one tier — never repeat the exact same attempt.

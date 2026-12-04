@@ -87,6 +87,103 @@ export function writeTeam(team) {
   fs.writeFileSync(filePath, JSON.stringify(team, null, 2) + '\n', 'utf8');
 }
 
+export function validateTeam(team) {
+  const errors = [];
+  if (!team || typeof team !== 'object' || Array.isArray(team)) {
+    return ['team must be a JSON object'];
+  }
+
+  if (team.version !== TEAM_VERSION) {
+    errors.push(`version must be ${TEAM_VERSION} (got ${JSON.stringify(team.version)})`);
+  }
+
+  const hasValidTools = Boolean(
+    team.tools && typeof team.tools === 'object' && !Array.isArray(team.tools),
+  );
+  if (!hasValidTools) {
+    errors.push('tools must be an object');
+  } else {
+    for (const [toolId, cfg] of Object.entries(team.tools)) {
+      if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) {
+        errors.push(`tools.${toolId} must be an object`);
+        continue;
+      }
+      if (cfg.autonomous_consent !== undefined && typeof cfg.autonomous_consent !== 'boolean') {
+        errors.push(`tools.${toolId}.autonomous_consent must be a boolean`);
+      }
+    }
+  }
+
+  if (team.po !== undefined) {
+    if (!team.po || typeof team.po !== 'object' || Array.isArray(team.po)) {
+      errors.push('po must be an object');
+    } else if (typeof team.po.tool !== 'string' || team.po.tool.trim().length === 0) {
+      errors.push('po.tool must be a non-empty string');
+    }
+  }
+
+  if (
+    team.allow_po_model_autonomous !== undefined &&
+    typeof team.allow_po_model_autonomous !== 'boolean'
+  ) {
+    errors.push('allow_po_model_autonomous must be a boolean');
+  }
+
+  if (!Array.isArray(team.models)) {
+    errors.push('models must be an array');
+    return errors;
+  }
+
+  team.models.forEach((model, idx) => {
+    const prefix = `models[${idx}]`;
+    if (!model || typeof model !== 'object' || Array.isArray(model)) {
+      errors.push(`${prefix} must be an object`);
+      return;
+    }
+
+    const hasTool = typeof model.tool === 'string' && model.tool.trim().length > 0;
+    if (!hasTool) {
+      errors.push(`${prefix}.tool must be a non-empty string`);
+    } else if (hasValidTools && !Object.prototype.hasOwnProperty.call(team.tools, model.tool)) {
+      errors.push(`${prefix}.tool "${model.tool}" is not present in tools`);
+    }
+
+    if (typeof model.id !== 'string' || model.id.trim().length === 0) {
+      errors.push(`${prefix}.id must be a non-empty string`);
+    }
+
+    if (typeof model.variant !== 'string' || model.variant.trim().length === 0) {
+      errors.push(`${prefix}.variant must be a non-empty string`);
+    }
+
+    if (typeof model.tier !== 'string' || !TIERS.includes(model.tier)) {
+      errors.push(
+        `${prefix}.tier must be one of ${TIERS.join(', ')} (got ${JSON.stringify(model.tier)})`,
+      );
+    }
+
+    if (typeof model.status !== 'string' || !VALID_STATUSES.has(model.status)) {
+      errors.push(
+        `${prefix}.status must be one of ${[...VALID_STATUSES].join(', ')} (got ${JSON.stringify(model.status)})`,
+      );
+    }
+
+    if (typeof model.po_quota !== 'boolean') {
+      errors.push(`${prefix}.po_quota must be a boolean`);
+    }
+
+    if (
+      model.quota_until !== undefined &&
+      model.quota_until !== null &&
+      typeof model.quota_until !== 'string'
+    ) {
+      errors.push(`${prefix}.quota_until must be a string or null`);
+    }
+  });
+
+  return errors;
+}
+
 function isModelEligible(model, { excludeSet, allowPoQuota, nowMs }) {
   const key = `${model.tool}:${model.id}`;
   if (excludeSet.has(key)) return false;

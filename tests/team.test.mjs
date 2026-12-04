@@ -9,6 +9,7 @@ import {
   teamPath,
   readTeam,
   writeTeam,
+  validateTeam,
   nextModel,
   markModel,
 } from '../skills/po-ai-team/scripts/lib/team.mjs';
@@ -251,4 +252,65 @@ test('CLI team.mjs supports next, mark, show, and exit 6 on NONE', withTempHome(
   );
   assert.equal(nextPoQuota.code, 0);
   assert.equal(JSON.parse(nextPoQuota.output).id, 'opus');
+}));
+
+test('validateTeam returns [] for valid team and reports schema violations', () => {
+  const valid = baseTeam([
+    m({ tool: 'agy', id: 'neon', variant: 'neon-high', tier: 'mid', status: 'available', po_quota: false }),
+  ]);
+  assert.deepEqual(validateTeam(valid), []);
+
+  const badVersion = { ...valid, version: 2 };
+  assert.ok(validateTeam(badVersion).some((e) => /version/i.test(e)));
+
+  const badModel = baseTeam([
+    m({ tool: 'ghost', id: '', variant: '', tier: 'boss', status: 'broken', po_quota: 'false' }),
+  ]);
+  const errs = validateTeam(badModel);
+  assert.ok(errs.some((e) => /boss/i.test(e)), `expected bad tier error, got: ${errs.join('; ')}`);
+  assert.ok(errs.some((e) => /status/i.test(e)), `expected bad status error, got: ${errs.join('; ')}`);
+  assert.ok(errs.some((e) => /po_quota/i.test(e)), `expected po_quota error, got: ${errs.join('; ')}`);
+  assert.ok(errs.some((e) => /ghost/i.test(e)), `expected unknown tool error, got: ${errs.join('; ')}`);
+  assert.ok(errs.some((e) => /\bid\b/i.test(e)), `expected missing id error, got: ${errs.join('; ')}`);
+  assert.ok(errs.some((e) => /\bvariant\b/i.test(e)), `expected missing variant error, got: ${errs.join('; ')}`);
+});
+
+test('CLI team.mjs save --from validates and writes team.json', withTempHome(async (tmp) => {
+  const env = { ...process.env, PO_AI_TEAM_HOME: tmp };
+  const draftPath = path.join(tmp, 'draft.json');
+  const team = baseTeam([
+    m({ tool: 'agy', id: 'neon', variant: 'neon-high', tier: 'mid', status: 'available', po_quota: false }),
+  ]);
+  fs.writeFileSync(draftPath, JSON.stringify(team, null, 2), 'utf8');
+
+  const res = await spawnTool(process.execPath, [teamCli, 'save', '--from', draftPath], { env });
+  assert.equal(res.code, 0, res.output);
+  assert.equal(res.output.trim(), `saved ${path.join(tmp, 'team.json')}`);
+  assert.deepEqual(readTeam(), team);
+}));
+
+test('CLI team.mjs save --from exits 5 and leaves file unchanged on bad tier or invalid JSON', withTempHome(async (tmp) => {
+  const env = { ...process.env, PO_AI_TEAM_HOME: tmp };
+  const original = baseTeam([
+    m({ tool: 'agy', id: 'neon', variant: 'neon-high', tier: 'mid', status: 'available', po_quota: false }),
+  ]);
+  writeTeam(original);
+  const originalRaw = fs.readFileSync(path.join(tmp, 'team.json'), 'utf8');
+
+  const badDraft = path.join(tmp, 'bad-tier.json');
+  const badTeam = baseTeam([
+    m({ tool: 'agy', id: 'neon', variant: 'neon-high', tier: 'boss', status: 'available', po_quota: false }),
+  ]);
+  fs.writeFileSync(badDraft, JSON.stringify(badTeam, null, 2), 'utf8');
+
+  const res = await spawnTool(process.execPath, [teamCli, 'save', '--from', badDraft], { env });
+  assert.equal(res.code, 5, res.output);
+  assert.match(res.output, /boss/i);
+  assert.equal(fs.readFileSync(path.join(tmp, 'team.json'), 'utf8'), originalRaw);
+
+  const corruptDraft = path.join(tmp, 'corrupt.json');
+  fs.writeFileSync(corruptDraft, '{not json', 'utf8');
+  const corruptRes = await spawnTool(process.execPath, [teamCli, 'save', '--from', corruptDraft], { env });
+  assert.equal(corruptRes.code, 5, corruptRes.output);
+  assert.equal(fs.readFileSync(path.join(tmp, 'team.json'), 'utf8'), originalRaw);
 }));

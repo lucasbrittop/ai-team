@@ -34,6 +34,11 @@ switch (mode) {
     process.exit(1);
     break;
 
+  case 'crash':
+    process.stdout.write('something odd\n');
+    process.exit(3);
+    break;
+
   case 'hang':
     setInterval(() => {}, 60_000);
     break;

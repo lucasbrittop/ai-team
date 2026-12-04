@@ -26,7 +26,7 @@ function isPidAlive(pid) {
   }
 }
 
-function makeSandbox({ fakeConsent = true, nosafeConsent = false } = {}) {
+function makeSandbox({ fakeConsent = true, nosafeConsent = false, extraModels = [] } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'po-ai-team-dw-'));
   const homeDir = path.join(root, 'home');
   const jobDir = path.join(root, 'job');
@@ -76,6 +76,7 @@ function makeSandbox({ fakeConsent = true, nosafeConsent = false } = {}) {
         quota_until: null,
         po_quota: false,
       },
+      ...extraModels,
     ],
   };
 
@@ -137,6 +138,8 @@ test('dispatch + watch completes slow job with FINISHED and exit 0', async () =>
 
     const result = JSON.parse(fs.readFileSync(path.join(sb.jobDir, 'result.json'), 'utf8'));
     assert.equal(result.status, 'FINISHED');
+    assert.equal(result.exit_code, 0);
+    assert.equal(fs.readFileSync(path.join(sb.jobDir, 'exit-code'), 'utf8').trim(), '0');
   } finally {
     sb.cleanup();
   }
@@ -307,6 +310,175 @@ test('dispatch with --continue records continuation instruction in meta.json pro
     const meta = JSON.parse(fs.readFileSync(path.join(sb.jobDir, 'meta.json'), 'utf8'));
     assert.equal(meta.mode, 'safe');
     assert.match(meta.prompt, /Continue from the current working tree; do not start over\./);
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test('watch reports ERROR (exit 1) and records exit_code on non-zero crash without known patterns', async () => {
+  const sb = makeSandbox();
+  try {
+    const dRes = await spawnTool(
+      process.execPath,
+      [dispatchCli, '--tool', 'fake', '--model', 'fake-a', '--brief', sb.briefPath, '--job', sb.jobDir],
+      { env: sb.env({ FAKE_MODE: 'crash' }) },
+    );
+    assert.equal(dRes.code, 0, dRes.output);
+
+    const wRes = await spawnTool(
+      process.execPath,
+      [watchCli, '--job', sb.jobDir, '--stall-min', '5', '--poll-sec', '1'],
+      { env: sb.env() },
+    );
+    assert.equal(wRes.code, 1, wRes.output);
+    assert.equal(wRes.output.split(/\r?\n/)[0].trim(), 'ERROR');
+    assert.match(wRes.output, /something odd/);
+
+    assert.equal(fs.readFileSync(path.join(sb.jobDir, 'exit-code'), 'utf8').trim(), '3');
+    const result = JSON.parse(fs.readFileSync(path.join(sb.jobDir, 'result.json'), 'utf8'));
+    assert.equal(result.status, 'ERROR');
+    assert.equal(result.exit_code, 3);
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test('watch falls back to log-only classification when exit-code file is missing (old jobs)', async () => {
+  const sb = makeSandbox();
+  try {
+    fs.mkdirSync(sb.jobDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(sb.jobDir, 'meta.json'),
+      JSON.stringify({
+        tool: 'fake',
+        model: 'fake-a',
+        pid: 99999999,
+        started: '2026-12-03T12:00:00Z',
+        brief: sb.briefPath,
+        mode: 'autonomous',
+      }),
+      'utf8',
+    );
+    fs.writeFileSync(path.join(sb.jobDir, 'log.txt'), 'all good\n', 'utf8');
+
+    const wRes = await spawnTool(
+      process.execPath,
+      [watchCli, '--job', sb.jobDir, '--stall-min', '5', '--poll-sec', '1'],
+      { env: sb.env() },
+    );
+    assert.equal(wRes.code, 0, wRes.output);
+    assert.equal(wRes.output.split(/\r?\n/)[0].trim(), 'FINISHED');
+
+    const result = JSON.parse(fs.readFileSync(path.join(sb.jobDir, 'result.json'), 'utf8'));
+    assert.equal(result.status, 'FINISHED');
+    assert.equal(result.exit_code, null);
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test('dispatch exits 8 when model is unavailable, in active quota, or absent from team.json', async () => {
+  const sb = makeSandbox({
+    extraModels: [
+      {
+        tool: 'fake',
+        id: 'fake-unavail',
+        variant: 'fake-unavail-high',
+        tier: 'principal',
+        status: 'unavailable',
+        reason: 'not in my plan',
+        checked: '2026-12-03',
+        quota_until: null,
+        po_quota: false,
+      },
+      {
+        tool: 'fake',
+        id: 'fake-quota-future',
+        variant: 'fake-quota-future-high',
+        tier: 'mid',
+        status: 'quota',
+        reason: '429',
+        checked: '2026-12-03',
+        quota_until: '2099-01-01T00:00:00Z',
+        po_quota: false,
+      },
+      {
+        tool: 'fake',
+        id: 'fake-quota-expired',
+        variant: 'fake-quota-expired-high',
+        tier: 'mid',
+        status: 'quota',
+        reason: '429',
+        checked: '2026-12-03',
+        quota_until: '2020-01-01T00:00:00Z',
+        po_quota: false,
+      },
+    ],
+  });
+  try {
+    // 1. unavailable matched by variant
+    const unavailByVariant = await spawnTool(
+      process.execPath,
+      [dispatchCli, '--tool', 'fake', '--model', 'fake-unavail-high', '--brief', sb.briefPath, '--job', sb.jobDir],
+      { env: sb.env({ FAKE_MODE: 'ok' }) },
+    );
+    assert.equal(unavailByVariant.code, 8, unavailByVariant.output);
+    assert.match(
+      unavailByVariant.output,
+      /model not available in team\.json \(status: unavailable\); pick with team\.mjs next/,
+    );
+    assert.equal(fs.existsSync(path.join(sb.jobDir, 'meta.json')), false);
+
+    // 2. unavailable matched by family id
+    const unavailById = await spawnTool(
+      process.execPath,
+      [dispatchCli, '--tool', 'fake', '--model', 'fake-unavail', '--brief', sb.briefPath, '--job', sb.jobDir],
+      { env: sb.env({ FAKE_MODE: 'ok' }) },
+    );
+    assert.equal(unavailById.code, 8, unavailById.output);
+    assert.match(
+      unavailById.output,
+      /model not available in team\.json \(status: unavailable\); pick with team\.mjs next/,
+    );
+
+    // 3. quota with quota_until in the future
+    const quotaFuture = await spawnTool(
+      process.execPath,
+      [dispatchCli, '--tool', 'fake', '--model', 'fake-quota-future-high', '--brief', sb.briefPath, '--job', sb.jobDir],
+      { env: sb.env({ FAKE_MODE: 'ok' }) },
+    );
+    assert.equal(quotaFuture.code, 8, quotaFuture.output);
+    assert.match(
+      quotaFuture.output,
+      /model not available in team\.json \(status: quota\); pick with team\.mjs next/,
+    );
+
+    // 4. absent from team.json
+    const absent = await spawnTool(
+      process.execPath,
+      [dispatchCli, '--tool', 'fake', '--model', 'fake-missing', '--brief', sb.briefPath, '--job', sb.jobDir],
+      { env: sb.env({ FAKE_MODE: 'ok' }) },
+    );
+    assert.equal(absent.code, 8, absent.output);
+    assert.match(absent.output, /not in team\.json/);
+
+    // 5. available model still dispatches
+    const availJob = path.join(sb.root, 'job-avail');
+    const avail = await spawnTool(
+      process.execPath,
+      [dispatchCli, '--tool', 'fake', '--model', 'fake-a', '--brief', sb.briefPath, '--job', availJob],
+      { env: sb.env({ FAKE_MODE: 'ok' }) },
+    );
+    assert.equal(avail.code, 0, avail.output);
+
+    // 6. expired quota model still dispatches
+    const expiredJob = path.join(sb.root, 'job-expired');
+    const expired = await spawnTool(
+      process.execPath,
+      [dispatchCli, '--tool', 'fake', '--model', 'fake-quota-expired-high', '--brief', sb.briefPath, '--job', expiredJob],
+      { env: sb.env({ FAKE_MODE: 'ok' }) },
+    );
+    assert.equal(expired.code, 0, expired.output);
   } finally {
     sb.cleanup();
   }

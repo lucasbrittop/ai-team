@@ -45,6 +45,17 @@ function readLogText(logPath) {
   }
 }
 
+function readExitCode(exitCodePath) {
+  try {
+    if (!fs.existsSync(exitCodePath)) return null;
+    const raw = fs.readFileSync(exitCodePath, 'utf8').trim();
+    if (!/^-?\d+$/.test(raw)) return null;
+    return Number.parseInt(raw, 10);
+  } catch {
+    return null;
+  }
+}
+
 function parseFlags(argv) {
   const flags = {};
   for (let i = 0; i < argv.length; i++) {
@@ -116,6 +127,7 @@ async function main() {
 
   const metaPath = path.join(jobDir, 'meta.json');
   const logPath = path.join(jobDir, 'log.txt');
+  const exitCodePath = path.join(jobDir, 'exit-code');
   const resultPath = path.join(jobDir, 'result.json');
 
   if (!fs.existsSync(metaPath)) {
@@ -158,6 +170,7 @@ async function main() {
   const logText = readLogText(logPath);
   const tail800 = logText.slice(-800);
   const classifyTail = logText.slice(-2000);
+  const exitCode = readExitCode(exitCodePath);
 
   let status;
   if (stalled) {
@@ -170,12 +183,14 @@ async function main() {
     } catch {
       tool = null;
     }
-    const kind = classifyOutput(tool, classifyTail, 0);
+    const effectiveExitCode = exitCode !== null ? exitCode : 0;
+    const kind = classifyOutput(tool, classifyTail, effectiveExitCode);
     status = mapClassificationToStatus(kind);
   }
 
   const result = {
     status,
+    exit_code: exitCode,
     tool: meta.tool,
     model: meta.model,
     pid: meta.pid,

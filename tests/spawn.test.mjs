@@ -143,3 +143,33 @@ test(
     }
   },
 );
+
+test('spawnToolDetached records child exit code to exitCodeFile', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'po-ai-team-spawn-exit-'));
+  const logFile = path.join(tmpDir, 'out.log');
+  const exitCodeFile = path.join(tmpDir, 'exit-code');
+  try {
+    const { pid } = spawnToolDetached(process.execPath, [fakeMjs], {
+      cwd: tmpDir,
+      logFile,
+      exitCodeFile,
+      env: { ...process.env, FAKE_MODE: 'crash' },
+    });
+    assert.equal(typeof pid, 'number');
+    assert.ok(pid > 0);
+
+    const deadline = Date.now() + 5000;
+    let codeText = '';
+    while (Date.now() < deadline) {
+      if (fs.existsSync(exitCodeFile)) {
+        codeText = fs.readFileSync(exitCodeFile, 'utf8').trim();
+        if (codeText.length > 0) break;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal(codeText, '3');
+    assert.match(fs.readFileSync(logFile, 'utf8'), /something odd/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

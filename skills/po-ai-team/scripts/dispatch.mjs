@@ -37,6 +37,23 @@ export function buildDispatchPrompt(brief, isContinue = false) {
   return prompt;
 }
 
+function findTeamModel(team, toolId, model) {
+  const models = Array.isArray(team?.models) ? team.models : [];
+  return (
+    models.find((m) => m.tool === toolId && m.variant === model) ||
+    models.find((m) => m.tool === toolId && m.id === model) ||
+    null
+  );
+}
+
+function isQuotaExpired(teamModel, nowMs = Date.now()) {
+  if (typeof teamModel.quota_until !== 'string' || teamModel.quota_until.length === 0) {
+    return false;
+  }
+  const untilMs = Date.parse(teamModel.quota_until);
+  return !Number.isNaN(untilMs) && untilMs <= nowMs;
+}
+
 function main() {
   const flags = parseFlags(process.argv.slice(2));
   const toolId = flags.tool;
@@ -71,6 +88,21 @@ function main() {
     process.exit(1);
   }
 
+  const teamModel = findTeamModel(team, toolId, model);
+  if (!teamModel) {
+    process.stderr.write(`model "${toolId}:${model}" not in team.json; pick with team.mjs next\n`);
+    process.exit(8);
+  }
+  const modelAvailable =
+    teamModel.status === 'available' ||
+    (teamModel.status === 'quota' && isQuotaExpired(teamModel));
+  if (!modelAvailable) {
+    process.stderr.write(
+      `model not available in team.json (status: ${teamModel.status}); pick with team.mjs next\n`,
+    );
+    process.exit(8);
+  }
+
   const toolCfg = team.tools?.[toolId];
   const autonomousConsent = toolCfg?.autonomous_consent === true;
 
@@ -102,10 +134,17 @@ function main() {
   fs.mkdirSync(jobDir, { recursive: true });
   const logFile = path.join(jobDir, 'log.txt');
   const metaFile = path.join(jobDir, 'meta.json');
+  const exitCodeFile = path.join(jobDir, 'exit-code');
+  try {
+    fs.unlinkSync(exitCodeFile);
+  } catch {
+    // ignore if not present
+  }
 
   const { pid } = spawnToolDetached(exePath, fullArgs, {
     cwd,
     logFile,
+    exitCodeFile,
   });
 
   if (typeof pid !== 'number' || pid <= 0) {

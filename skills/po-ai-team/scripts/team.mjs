@@ -1,9 +1,12 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
 import { TIERS } from './lib/catalog.mjs';
 import {
   TeamError,
+  teamPath,
   readTeam,
   writeTeam,
+  validateTeam,
   nextModel,
   markModel,
 } from './lib/team.mjs';
@@ -83,6 +86,7 @@ function main() {
       'Usage:\n' +
         '  team.mjs next --tier <junior|mid|senior|principal> [--exclude k1,k2] [--allow-po-quota]\n' +
         '  team.mjs mark <tool:id> <available|unavailable|quota> [--reason text] [--until ISO]\n' +
+        '  team.mjs save --from <file.json>\n' +
         '  team.mjs show\n',
     );
     process.exit(cmd ? 0 : 1);
@@ -138,7 +142,38 @@ function main() {
       process.exit(0);
     }
 
-    throw new Error(`Unknown command "${cmd}". Expected: next, mark, or show`);
+    if (cmd === 'save') {
+      const fromPath = flags.from;
+      if (!fromPath || typeof fromPath !== 'string') {
+        throw new Error('Usage: team.mjs save --from <file.json>');
+      }
+      let raw;
+      try {
+        raw = fs.readFileSync(fromPath, 'utf8');
+      } catch (err) {
+        process.stderr.write(`Could not read "${fromPath}": ${err.message}\n`);
+        process.exit(5);
+      }
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch (err) {
+        process.stderr.write(`Invalid JSON in "${fromPath}": ${err.message}\n`);
+        process.exit(5);
+      }
+      const errors = validateTeam(data);
+      if (errors.length > 0) {
+        process.stderr.write(
+          `Invalid team file (${fromPath}):\n${errors.map((e) => `- ${e}`).join('\n')}\n`,
+        );
+        process.exit(5);
+      }
+      writeTeam(data);
+      process.stdout.write(`saved ${teamPath()}\n`);
+      process.exit(0);
+    }
+
+    throw new Error(`Unknown command "${cmd}". Expected: next, mark, save, or show`);
   } catch (err) {
     if (err instanceof TeamError) {
       process.stderr.write(err.message + '\n');
