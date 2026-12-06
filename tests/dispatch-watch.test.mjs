@@ -42,6 +42,45 @@ function isPidAlive(pid) {
   }
 }
 
+async function waitForPidExit(pid, timeoutMs = 15_000) {
+  if (!pid || typeof pid !== 'number' || pid <= 0) return true;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!isPidAlive(pid)) return true;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return !isPidAlive(pid);
+}
+
+function collectMetaPids(dir) {
+  const pids = new Set();
+  const walk = (cur) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(cur, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(cur, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile() && entry.name === 'meta.json') {
+        try {
+          const meta = JSON.parse(fs.readFileSync(full, 'utf8'));
+          if (typeof meta?.pid === 'number' && Number.isInteger(meta.pid) && meta.pid > 0) {
+            pids.add(meta.pid);
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+  };
+  walk(dir);
+  return pids;
+}
+
 function makeSandbox({ fakeConsent = true, nosafeConsent = false, extraModels = [] } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'po-ai-team-dw-'));
   const homeDir = path.join(root, 'home');
@@ -106,22 +145,33 @@ function makeSandbox({ fakeConsent = true, nosafeConsent = false, extraModels = 
     ...extra,
   });
 
-  const cleanup = () => {
-    try {
-      const metaPath = path.join(jobDir, 'meta.json');
-      if (fs.existsSync(metaPath)) {
-        const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-        if (meta?.pid && isPidAlive(meta.pid)) {
-          killProcessTree(meta.pid);
-        }
-      }
-    } catch {
-      // ignore
+  const trackedPids = new Set();
+  const trackPid = (pid) => {
+    if (typeof pid === 'number' && Number.isInteger(pid) && pid > 0) {
+      trackedPids.add(pid);
     }
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  };
+  const trackOutput = (output) => {
+    const parsed = parseDispatchOutput(output);
+    trackPid(parsed.pid);
+    return parsed;
   };
 
-  return { root, homeDir, jobDir, briefPath, env, cleanup };
+  const cleanup = async () => {
+    const pids = new Set([...trackedPids, ...collectMetaPids(root)]);
+    await Promise.all(
+      [...pids].map(async (pid) => {
+        const exited = await waitForPidExit(pid, 15_000);
+        if (!exited) {
+          killProcessTree(pid);
+          await waitForPidExit(pid, 5_000);
+        }
+      }),
+    );
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  };
+
+  return { root, homeDir, jobDir, briefPath, env, trackPid, trackOutput, cleanup };
 }
 
 test('dispatch + watch completes slow job with FINISHED and exit 0', async () => {
@@ -133,7 +183,7 @@ test('dispatch + watch completes slow job with FINISHED and exit 0', async () =>
       { env: sb.env({ FAKE_MODE: 'slow', FAKE_SECONDS: '3' }) },
     );
     assert.equal(dRes.code, 0, dRes.output);
-    const parsed = parseDispatchOutput(dRes.output);
+    const parsed = sb.trackOutput(dRes.output);
     const pid = parsed.pid;
     assert.ok(pid > 0, `expected positive pid, got ${dRes.output}`);
     assert.equal(parsed.job, path.resolve(sb.jobDir));
@@ -160,7 +210,7 @@ test('dispatch + watch completes slow job with FINISHED and exit 0', async () =>
     assert.equal(result.exit_code, 0);
     assert.equal(fs.readFileSync(path.join(sb.jobDir, 'exit-code'), 'utf8').trim(), '0');
   } finally {
-    sb.cleanup();
+    await sb.cleanup();
   }
 });
 
@@ -172,6 +222,7 @@ test('watch reports QUOTA (exit 3) and NO_ACCESS (exit 4)', async () => {
       [dispatchCli, '--tool', 'fake', '--model', 'fake-a', '--brief', sbQuota.briefPath, '--job', sbQuota.jobDir],
       { env: sbQuota.env({ FAKE_MODE: 'quota' }) },
     );
+    sbQuota.trackOutput(dRes.output);
     assert.equal(dRes.code, 0, dRes.output);
 
     const wRes = await spawnTool(
@@ -184,7 +235,7 @@ test('watch reports QUOTA (exit 3) and NO_ACCESS (exit 4)', async () => {
     const result = JSON.parse(fs.readFileSync(path.join(sbQuota.jobDir, 'result.json'), 'utf8'));
     assert.equal(result.status, 'QUOTA');
   } finally {
-    sbQuota.cleanup();
+    await sbQuota.cleanup();
   }
 
   const sbNoAccess = makeSandbox();
@@ -194,6 +245,7 @@ test('watch reports QUOTA (exit 3) and NO_ACCESS (exit 4)', async () => {
       [dispatchCli, '--tool', 'fake', '--model', 'fake-a', '--brief', sbNoAccess.briefPath, '--job', sbNoAccess.jobDir],
       { env: sbNoAccess.env({ FAKE_MODE: 'noaccess' }) },
     );
+    sbNoAccess.trackOutput(dRes.output);
     assert.equal(dRes.code, 0, dRes.output);
 
     const wRes = await spawnTool(
@@ -206,7 +258,7 @@ test('watch reports QUOTA (exit 3) and NO_ACCESS (exit 4)', async () => {
     const result = JSON.parse(fs.readFileSync(path.join(sbNoAccess.jobDir, 'result.json'), 'utf8'));
     assert.equal(result.status, 'NO_ACCESS');
   } finally {
-    sbNoAccess.cleanup();
+    await sbNoAccess.cleanup();
   }
 });
 
@@ -218,6 +270,7 @@ test('watch reports BILLING (exit 9) on billing errors', async () => {
       [dispatchCli, '--tool', 'fake', '--model', 'fake-a', '--brief', sb.briefPath, '--job', sb.jobDir],
       { env: sb.env({ FAKE_MODE: 'billing' }) },
     );
+    sb.trackOutput(dRes.output);
     assert.equal(dRes.code, 0, dRes.output);
 
     const wRes = await spawnTool(
@@ -230,7 +283,7 @@ test('watch reports BILLING (exit 9) on billing errors', async () => {
     const result = JSON.parse(fs.readFileSync(path.join(sb.jobDir, 'result.json'), 'utf8'));
     assert.equal(result.status, 'BILLING');
   } finally {
-    sb.cleanup();
+    await sb.cleanup();
   }
 });
 
@@ -243,7 +296,7 @@ test('watch detects STALLED (exit 2) on hanging job and kills its pid', async ()
       { env: sb.env({ FAKE_MODE: 'hang' }) },
     );
     assert.equal(dRes.code, 0, dRes.output);
-    const { pid } = parseDispatchOutput(dRes.output);
+    const { pid } = sb.trackOutput(dRes.output);
     assert.ok(pid > 0, `expected positive pid, got ${dRes.output}`);
 
     const wRes = await spawnTool(
@@ -258,7 +311,7 @@ test('watch detects STALLED (exit 2) on hanging job and kills its pid', async ()
     const result = JSON.parse(fs.readFileSync(path.join(sb.jobDir, 'result.json'), 'utf8'));
     assert.equal(result.status, 'STALLED');
   } finally {
-    sb.cleanup();
+    await sb.cleanup();
   }
 });
 
@@ -273,7 +326,7 @@ test('watch respects --busy-file and only stalls after busy-file is removed', as
       { env: sb.env({ FAKE_MODE: 'hang' }) },
     );
     assert.equal(dRes.code, 0, dRes.output);
-    const { pid } = parseDispatchOutput(dRes.output);
+    const { pid } = sb.trackOutput(dRes.output);
     assert.ok(pid > 0, `expected positive pid, got ${dRes.output}`);
 
     const start = Date.now();
@@ -303,7 +356,7 @@ test('watch respects --busy-file and only stalls after busy-file is removed', as
     assert.ok(elapsed >= 4800, `stalled too early while busy-file existed (${elapsed}ms)`);
     assert.equal(isPidAlive(pid), false, `expected pid ${pid} to be killed`);
   } finally {
-    sb.cleanup();
+    await sb.cleanup();
   }
 });
 
@@ -328,7 +381,7 @@ test('dispatch exits 7 when tool has no autonomous consent and safe is null', as
     assert.equal(dRes.code, 7, dRes.output);
     assert.match(dRes.output, /tool not usable without autonomous consent/i);
   } finally {
-    sb.cleanup();
+    await sb.cleanup();
   }
 });
 
@@ -351,12 +404,13 @@ test('dispatch with --continue records continuation instruction in meta.json pro
       ],
       { env: sb.env({ FAKE_MODE: 'ok' }) },
     );
+    sb.trackOutput(dRes.output);
     assert.equal(dRes.code, 0, dRes.output);
     const meta = JSON.parse(fs.readFileSync(path.join(sb.jobDir, 'meta.json'), 'utf8'));
     assert.equal(meta.mode, 'safe');
     assert.match(meta.prompt, /Continue from the current working tree; do not start over\./);
   } finally {
-    sb.cleanup();
+    await sb.cleanup();
   }
 });
 
@@ -368,6 +422,7 @@ test('watch reports ERROR (exit 1) and records exit_code on non-zero crash witho
       [dispatchCli, '--tool', 'fake', '--model', 'fake-a', '--brief', sb.briefPath, '--job', sb.jobDir],
       { env: sb.env({ FAKE_MODE: 'crash' }) },
     );
+    sb.trackOutput(dRes.output);
     assert.equal(dRes.code, 0, dRes.output);
 
     const wRes = await spawnTool(
@@ -384,7 +439,7 @@ test('watch reports ERROR (exit 1) and records exit_code on non-zero crash witho
     assert.equal(result.status, 'ERROR');
     assert.equal(result.exit_code, 3);
   } finally {
-    sb.cleanup();
+    await sb.cleanup();
   }
 });
 
@@ -418,7 +473,7 @@ test('watch falls back to log-only classification when exit-code file is missing
     assert.equal(result.status, 'FINISHED');
     assert.equal(result.exit_code, null);
   } finally {
-    sb.cleanup();
+    await sb.cleanup();
   }
 });
 
@@ -514,6 +569,7 @@ test('dispatch exits 8 when model is unavailable, in active quota, or absent fro
       [dispatchCli, '--tool', 'fake', '--model', 'fake-a', '--brief', sb.briefPath, '--job', availJob],
       { env: sb.env({ FAKE_MODE: 'ok' }) },
     );
+    sb.trackOutput(avail.output);
     assert.equal(avail.code, 0, avail.output);
 
     // 6. expired quota model still dispatches
@@ -523,9 +579,10 @@ test('dispatch exits 8 when model is unavailable, in active quota, or absent fro
       [dispatchCli, '--tool', 'fake', '--model', 'fake-quota-expired-high', '--brief', sb.briefPath, '--job', expiredJob],
       { env: sb.env({ FAKE_MODE: 'ok' }) },
     );
+    sb.trackOutput(expired.output);
     assert.equal(expired.code, 0, expired.output);
   } finally {
-    sb.cleanup();
+    await sb.cleanup();
   }
 });
 
@@ -540,7 +597,7 @@ test('second dispatch in same job dir archives previous attempt to attempt-1 and
       { env: sb.env({ FAKE_MODE: 'ok' }) },
     );
     assert.equal(d1.code, 0, d1.output);
-    const p1 = parseDispatchOutput(d1.output);
+    const p1 = sb.trackOutput(d1.output);
     assert.ok(p1.pid > 0, d1.output);
     assert.equal(p1.job, path.resolve(sb.jobDir));
     assert.equal(p1.log, path.resolve(sb.jobDir, 'log.txt'));
@@ -559,7 +616,7 @@ test('second dispatch in same job dir archives previous attempt to attempt-1 and
     );
     assert.equal(d2.code, 0, d2.output);
     assert.match(d2.output, /archived previous attempt to attempt-1/);
-    const p2 = parseDispatchOutput(d2.output);
+    const p2 = sb.trackOutput(d2.output);
     assert.ok(p2.pid > 0, d2.output);
     assert.equal(p2.job, path.resolve(sb.jobDir));
     assert.equal(p2.log, path.resolve(sb.jobDir, 'log.txt'));
@@ -590,6 +647,7 @@ test('second dispatch in same job dir archives previous attempt to attempt-1 and
       [dispatchCli, '--tool', 'fake', '--model', 'fake-a', '--brief', brief2, '--job', sb.jobDir],
       { env: sb.env({ FAKE_MODE: 'ok' }) },
     );
+    sb.trackOutput(d3.output);
     assert.equal(d3.code, 0, d3.output);
     assert.match(d3.output, /archived previous attempt to attempt-2/);
     assert.ok(fs.existsSync(path.join(sb.jobDir, 'attempt-2', 'meta.json')));
@@ -601,7 +659,7 @@ test('second dispatch in same job dir archives previous attempt to attempt-1 and
     );
     assert.equal(w3.code, 0, w3.output);
   } finally {
-    sb.cleanup();
+    await sb.cleanup();
   }
 });
 
@@ -670,7 +728,7 @@ test('watch: exit code 0 wins regardless of log text; narrowed patterns apply on
     assert.equal(w4.code, 3, w4.output);
     assert.equal(w4.output.split(/\r?\n/)[0].trim(), 'QUOTA');
   } finally {
-    sb.cleanup();
+    await sb.cleanup();
   }
 });
 
@@ -688,6 +746,7 @@ test('dispatch + watch capture session_id in meta.json and result.json and suppo
       [dispatchCli, '--tool', 'fake', '--model', 'fake-a', '--brief', sb.briefPath, '--job', job1],
       { env: sb.env({ FAKE_MODE: 'ok', FAKE_SESSION_ID: 'conv-fake-001', FAKE_ARGS_LOG: argsLog }) },
     );
+    sb.trackOutput(d1.output);
     assert.equal(d1.code, 0, d1.output);
 
     const w1 = await spawnTool(
@@ -720,6 +779,7 @@ test('dispatch + watch capture session_id in meta.json and result.json and suppo
       ],
       { env: sb.env({ FAKE_MODE: 'ok', FAKE_ARGS_LOG: argsLog }) },
     );
+    sb.trackOutput(d2.output);
     assert.equal(d2.code, 0, d2.output);
 
     const w2 = await spawnTool(
@@ -751,7 +811,7 @@ test('dispatch + watch capture session_id in meta.json and result.json and suppo
       `resume call missing new brief: ${loggedCalls[1]}`,
     );
   } finally {
-    sb.cleanup();
+    await sb.cleanup();
   }
 });
 
@@ -881,6 +941,6 @@ test('dispatch --resume-from exits 11 on tool/model mismatch, missing session_id
     assert.equal(rNoResume.code, 11, rNoResume.output);
     assert.match(rNoResume.output, /resume_args/i);
   } finally {
-    sb.cleanup();
+    await sb.cleanup();
   }
 });
