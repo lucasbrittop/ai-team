@@ -19,7 +19,7 @@ node <skill-dir>/scripts/setup.mjs --po-tool <id> [--concurrency 4] [--timeout 1
 What `setup.mjs` does in one step:
 - Detects installed CLIs in `PATH` and OS-specific `known_paths` from `<skill-dir>/data/tools.json`.
 - Probes, in parallel (4 at a time by default), the `default_variant` of every **active** model family in `<skill-dir>/data/models.json` using safe mode (`Reply with only the word OK. Do not read, create or edit any file.`). Skips `deprecated` and `removed` models entirely.
-- Normalizes every executable path to forward slashes, sets `po.tool`, marks `po_quota: true` on models belonging to the PO tool, sets `autonomous_consent: false` and `plan: null` on every tool, and orders models by tier then rank.
+- Normalizes every executable path to forward slashes, sets `po.tool`, marks `po_quota: true` on models belonging to the PO tool, sets `cleanup: "ask"`, sets `autonomous_consent: false` and `plan: null` on every tool, and orders models by tier then rank.
 - Writes a valid draft `Team` file to `~/.po-ai-team/team.draft.json` (or `$PO_AI_TEAM_HOME/team.draft.json`, or `--out <file>`) and prints a summary table plus the draft path.
 
 ### Manual fallback (only if a tool was missed)
@@ -47,10 +47,13 @@ In one short turn, ask the user **only** for:
 3. **`allow_po_model_autonomous`** (whether the PO's own model may be dispatched as a last-resort dev during unattended runs: `true` or `false`). Also confirm which PO model is in use — if it is in the `junior` tier, warn that a `junior` PO tends to verify poorly and suggest at least a `mid` model.
 4. **Any answered model not in your plan or not wanted?**
    - Why: a CLI probe only proves the CLI answered; plans and IDE unlocks change. Mark any unwanted or out-of-plan model as `status: "unavailable"` with a short reason (e.g., `"not in my plan"`).
+5. **Conversation cleanup preference (`cleanup`):**
+   - Ask whether to clean up finished dev conversations `"auto"`, `"ask"` (default), or `"never"` after a feature is verified and committed.
+   - Explain clearly that cleanup **only** deletes conversation IDs recorded by `po-ai-team` jobs (and never touches the user's own conversations).
 
 ## Step 4 — Edit Draft, Save & Verify
 
-1. Edit the draft JSON file written by `setup.mjs` (never hand-write `team.json` from scratch) to apply the user's answers (`plan`, `autonomous_consent`, `allow_po_model_autonomous`, optional `po.model`, any `unavailable` marks, or preference reordering).
+1. Edit the draft JSON file written by `setup.mjs` (never hand-write `team.json` from scratch) to apply the user's answers (`plan`, `autonomous_consent`, `allow_po_model_autonomous`, `cleanup`, optional `po.model`, any `unavailable` marks, or preference reordering).
 2. Validate and save using `team.mjs save --from`:
    ```text
    node <skill-dir>/scripts/team.mjs save --from <draft-path>

@@ -18,6 +18,7 @@ Install Grok Build CLI following https://docs.x.ai/docs/cli, then sign in with `
 - **Base flags:** `-p "<prompt>" -m <variant>`
 - **Autonomous mode** (requires `autonomous_consent: true`): `--always-approve`
 - **Safe mode:** `null` (not available). If `autonomous_consent` is `false` in `team.json`, `dispatch.mjs` exits `7` ("tool not usable without autonomous consent"). Only keep `grok` in the active dev team if the user explicitly consents during setup.
+- **Resume / delete conversations:** `--output-format json` prints `sessionId`, `--resume <id>` resumes a previous job (`--resume-from`), and `cleanup.mjs` deletes recorded IDs with `grok sessions delete <id>` (docs: https://docs.x.ai/docs/cli).
 
 ## Models
 
@@ -31,8 +32,8 @@ Active catalog families (weakest to strongest):
 ## Quota & errors
 
 - **Detected patterns (`tools.json`):**
-  - Quota (`QUOTA`, exit `3`): `429`, `rate limit`, `quota`, `too many requests`, `exhausted`, `credit limit`.
-  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`, `billing`.
+  - Quota (`QUOTA`, exit `3`): `429`, `quota exceeded`, `rate limit exceeded`, `usage limit reached`, `too many requests`, `credit limit`.
+  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`.
   - No access (`NO_ACCESS`, exit `4`): `403`, `model not found`, `not available`, `permission denied`, `upgrade your plan`.
   - Login (`ERROR`, exit `1`): `401`, `not logged in`, `grok login`, `unauthorized`, `invalid api key`, `authentication required`.
 

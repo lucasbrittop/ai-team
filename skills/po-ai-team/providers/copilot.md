@@ -19,6 +19,7 @@ Install GitHub Copilot CLI following https://docs.github.com/en/copilot/how-tos/
 - **Base flags:** `-p "<prompt>" --model <variant>`
 - **Autonomous mode** (requires `autonomous_consent: true`): `--allow-all-tools`
 - **Safe mode** (when `autonomous_consent: false`): `--assisted-approval`
+- **Resume / delete conversations:** `--output-format json` emits JSONL with the session ID and `--resume <id>` resumes a previous job (`--resume-from`). Non-interactive CLI deletion is not supported (`delete_args: null`; `cleanup.mjs` reports `manual` — check https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-copilot-cli).
 
 ## Models
 
@@ -33,8 +34,8 @@ Active catalog families (weakest to strongest):
 ## Quota & errors
 
 - **Detected patterns (`tools.json`):**
-  - Quota (`QUOTA`, exit `3`): `429`, `rate limit`, `premium request`, `quota`, `allowance exceeded`, `too many requests`.
-  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`, `billing`.
+  - Quota (`QUOTA`, exit `3`): `429`, `quota exceeded`, `rate limit exceeded`, `usage limit reached`, `premium request limit`, `allowance exceeded`, `too many requests`.
+  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`.
   - No access (`NO_ACCESS`, exit `4`): `403`, `model not available`, `not enabled`, `organization policy`, `copilot subscription`, `not supported`.
   - Login (`ERROR`, exit `1`): `401`, `not authenticated`, `login required`, `gh auth`, `unauthorized`, `sign in`.
 

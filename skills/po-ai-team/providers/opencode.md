@@ -19,6 +19,7 @@ Install OpenCode following https://opencode.ai/docs/cli/, then configure at leas
 - **Base flags:** `run --model <variant> "<prompt>"`
 - **Autonomous mode** (requires `autonomous_consent: true`): `--auto`
 - **Safe mode** (when `autonomous_consent: false`): no extra flags (`[]`, runs `opencode run` with default permissions).
+- **Resume / delete conversations:** `--format json` emits `sessionID`, `--session <id>` resumes a previous job (`--resume-from`), and `cleanup.mjs` deletes recorded IDs with `opencode session delete <id>` (docs: https://opencode.ai/docs/cli/).
 
 ## Models
 
@@ -33,8 +34,8 @@ Active catalog families (weakest to strongest):
 ## Quota & errors
 
 - **Detected patterns (`tools.json`):**
-  - Quota (`QUOTA`, exit `3`): `429`, `rate limit`, `quota`, `insufficient_quota`, `too many requests`, `usage limit`.
-  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`, `billing`.
+  - Quota (`QUOTA`, exit `3`): `429`, `insufficient_quota`, `quota exceeded`, `rate limit exceeded`, `usage limit reached`, `too many requests`.
+  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`.
   - No access (`NO_ACCESS`, exit `4`): `403`, `model not found`, `not available`, `permission denied`, `provider not configured`.
   - Login (`ERROR`, exit `1`): `401`, `unauthorized`, `opencode auth login`, `api key`, `not authenticated`.
 

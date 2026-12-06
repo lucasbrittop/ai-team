@@ -37,7 +37,6 @@ test('classifyOutput detects billing errors with priority no_access > billing > 
   assert.equal(classifyOutput(claude, 'Credit balance is too low', 1), 'billing');
   assert.equal(classifyOutput(agy, 'HTTP 402 Payment Required', 1), 'billing');
   assert.equal(classifyOutput(agy, 'Insufficient credit for request', 1), 'billing');
-  assert.equal(classifyOutput(agy, 'Check your billing settings', 1), 'billing');
   // Priority: billing > quota > needs_login
   assert.equal(
     classifyOutput(agy, '429 quota exceeded — credit balance is too low (401)', 1),
@@ -45,7 +44,23 @@ test('classifyOutput detects billing errors with priority no_access > billing > 
   );
   // Priority: no_access > billing
   assert.equal(
-    classifyOutput(agy, '403 PERMISSION_DENIED billing issue', 1),
+    classifyOutput(agy, '403 PERMISSION_DENIED credit balance is too low', 1),
     'no_access',
   );
+});
+
+test('narrowed quota and billing patterns do not false-positive on plain words', () => {
+  const prose = 'Summary: implemented quota and billing handling and updated tests.';
+  for (const tool of tools) {
+    assert.equal(classifyOutput(tool, prose, 0), 'ok', `${tool.id} should return ok on prose + exit 0`);
+    assert.equal(
+      classifyOutput(tool, prose, 1),
+      'error',
+      `${tool.id} should return error (not quota/billing) on prose + exit 1`,
+    );
+  }
+  assert.equal(classifyOutput(agy, 'quota exceeded for today', 1), 'quota');
+  assert.equal(classifyOutput(agy, 'rate limit exceeded', 1), 'quota');
+  assert.equal(classifyOutput(agy, 'usage limit reached', 1), 'quota');
+  assert.equal(classifyOutput(agy, 'Error 429 RESOURCE_EXHAUSTED', 1), 'quota');
 });

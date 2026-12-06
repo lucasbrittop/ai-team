@@ -296,6 +296,13 @@ test('validateTeam returns [] for valid team and reports schema violations', () 
   assert.ok(errs.some((e) => /ghost/i.test(e)), `expected unknown tool error, got: ${errs.join('; ')}`);
   assert.ok(errs.some((e) => /\bid\b/i.test(e)), `expected missing id error, got: ${errs.join('; ')}`);
   assert.ok(errs.some((e) => /\bvariant\b/i.test(e)), `expected missing variant error, got: ${errs.join('; ')}`);
+
+  // cleanup preference: optional (treated as "ask"), accepts auto|ask|never, rejects invalid
+  for (const mode of ['auto', 'ask', 'never']) {
+    assert.deepEqual(validateTeam({ ...valid, cleanup: mode }), []);
+  }
+  const badCleanup = validateTeam({ ...valid, cleanup: 'always' });
+  assert.ok(badCleanup.some((e) => /cleanup/i.test(e)), `expected cleanup error, got: ${badCleanup.join('; ')}`);
 });
 
 test('CLI team.mjs save --from validates and writes team.json', withTempHome(async (tmp) => {

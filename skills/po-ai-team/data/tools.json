@@ -23,10 +23,10 @@
     "quota_patterns": [
       "429",
       "RESOURCE_EXHAUSTED",
-      "quota",
-      "rate limit",
-      "too many requests",
-      "exhausted"
+      "quota exceeded",
+      "rate limit exceeded",
+      "usage limit reached",
+      "too many requests"
     ],
     "no_access_patterns": [
       "403",
@@ -49,10 +49,17 @@
       "credit balance is too low",
       "insufficient credit",
       "payment required",
-      "402",
-      "billing"
+      "402"
     ],
     "docs_url": "https://antigravity.google/docs/cli",
+    "session": {
+      "resume_args": ["--conversation", "{session}"],
+      "id_source": "json_output",
+      "json_args": ["--output-format", "json"],
+      "list_args": ["conversations", "list", "--limit", "0"],
+      "delete_args": ["conversations", "clean", "--yes", "{session}"],
+      "source": "cli"
+    },
     "source": "cli",
     "checked": "2026-12-03"
   },
@@ -81,8 +88,9 @@
       "429",
       "rate_limit_exceeded",
       "insufficient_quota",
-      "quota",
-      "usage limit",
+      "quota exceeded",
+      "rate limit exceeded",
+      "usage limit reached",
       "too many requests"
     ],
     "no_access_patterns": [
@@ -104,10 +112,17 @@
       "credit balance is too low",
       "insufficient credit",
       "payment required",
-      "402",
-      "billing"
+      "402"
     ],
     "docs_url": "https://developers.openai.com/codex/cli/",
+    "session": {
+      "resume_args": ["exec", "resume", "--model", "{model}", "{session}", "{prompt}"],
+      "id_source": "json_output",
+      "json_args": ["--json"],
+      "list_args": null,
+      "delete_args": null,
+      "source": "docs"
+    },
     "source": "docs",
     "checked": "2026-12-03"
   },
@@ -134,10 +149,10 @@
     },
     "quota_patterns": [
       "429",
-      "rate limit",
-      "quota",
+      "quota exceeded",
+      "rate limit exceeded",
+      "usage limit reached",
       "too many requests",
-      "exhausted",
       "credit limit"
     ],
     "no_access_patterns": [
@@ -159,10 +174,17 @@
       "credit balance is too low",
       "insufficient credit",
       "payment required",
-      "402",
-      "billing"
+      "402"
     ],
     "docs_url": "https://docs.x.ai/docs/cli",
+    "session": {
+      "resume_args": ["--resume", "{session}"],
+      "id_source": "json_output",
+      "json_args": ["--output-format", "json"],
+      "list_args": ["sessions", "list"],
+      "delete_args": ["sessions", "delete", "{session}"],
+      "source": "docs"
+    },
     "source": "docs",
     "checked": "2026-12-03"
   },
@@ -189,9 +211,10 @@
     },
     "quota_patterns": [
       "429",
-      "rate limit",
-      "premium request",
-      "quota",
+      "quota exceeded",
+      "rate limit exceeded",
+      "usage limit reached",
+      "premium request limit",
       "allowance exceeded",
       "too many requests"
     ],
@@ -215,10 +238,17 @@
       "credit balance is too low",
       "insufficient credit",
       "payment required",
-      "402",
-      "billing"
+      "402"
     ],
     "docs_url": "https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-copilot-cli",
+    "session": {
+      "resume_args": ["--resume", "{session}"],
+      "id_source": "json_output",
+      "json_args": ["--output-format", "json"],
+      "list_args": null,
+      "delete_args": null,
+      "source": "docs"
+    },
     "source": "docs",
     "checked": "2026-12-03"
   },
@@ -246,10 +276,10 @@
     "quota_patterns": [
       "429",
       "rate_limit_error",
-      "usage limit",
-      "limit reached",
-      "quota",
       "overloaded_error",
+      "quota exceeded",
+      "rate limit exceeded",
+      "usage limit reached",
       "too many requests"
     ],
     "no_access_patterns": [
@@ -272,10 +302,17 @@
       "credit balance is too low",
       "insufficient credit",
       "payment required",
-      "402",
-      "billing"
+      "402"
     ],
     "docs_url": "https://docs.anthropic.com/en/docs/claude-code/cli-reference",
+    "session": {
+      "resume_args": ["--resume", "{session}"],
+      "id_source": "json_output",
+      "json_args": ["--output-format", "json"],
+      "list_args": null,
+      "delete_args": null,
+      "source": "docs"
+    },
     "source": "docs",
     "checked": "2026-12-03"
   },
@@ -302,11 +339,11 @@
     },
     "quota_patterns": [
       "429",
-      "rate limit",
-      "quota",
+      "quota exceeded",
+      "rate limit exceeded",
+      "usage limit reached",
       "throttling",
-      "too many requests",
-      "exhausted"
+      "too many requests"
     ],
     "no_access_patterns": [
       "403",
@@ -326,10 +363,17 @@
       "credit balance is too low",
       "insufficient credit",
       "payment required",
-      "402",
-      "billing"
+      "402"
     ],
     "docs_url": "https://github.com/QwenLM/qwen-code",
+    "session": {
+      "resume_args": ["--resume", "{session}"],
+      "id_source": "json_output",
+      "json_args": ["--output-format", "json"],
+      "list_args": null,
+      "delete_args": null,
+      "source": "docs"
+    },
     "source": "docs",
     "checked": "2026-12-03"
   },
@@ -356,9 +400,9 @@
     },
     "quota_patterns": [
       "429",
-      "rate limit",
-      "usage limit",
-      "quota",
+      "quota exceeded",
+      "rate limit exceeded",
+      "usage limit reached",
       "too many requests",
       "fast requests"
     ],
@@ -380,10 +424,17 @@
       "credit balance is too low",
       "insufficient credit",
       "payment required",
-      "402",
-      "billing"
+      "402"
     ],
     "docs_url": "https://docs.cursor.com/cli/overview",
+    "session": {
+      "resume_args": ["--resume", "{session}"],
+      "id_source": "json_output",
+      "json_args": ["--output-format", "json"],
+      "list_args": null,
+      "delete_args": null,
+      "source": "docs"
+    },
     "source": "docs",
     "checked": "2026-12-03"
   },
@@ -410,11 +461,11 @@
     },
     "quota_patterns": [
       "429",
-      "rate limit",
-      "quota",
       "insufficient_quota",
-      "too many requests",
-      "usage limit"
+      "quota exceeded",
+      "rate limit exceeded",
+      "usage limit reached",
+      "too many requests"
     ],
     "no_access_patterns": [
       "403",
@@ -434,10 +485,17 @@
       "credit balance is too low",
       "insufficient credit",
       "payment required",
-      "402",
-      "billing"
+      "402"
     ],
     "docs_url": "https://opencode.ai/docs/cli/",
+    "session": {
+      "resume_args": ["--session", "{session}"],
+      "id_source": "json_output",
+      "json_args": ["--format", "json"],
+      "list_args": ["session", "list", "--format", "json"],
+      "delete_args": ["session", "delete", "{session}"],
+      "source": "docs"
+    },
     "source": "docs",
     "checked": "2026-12-03"
   }

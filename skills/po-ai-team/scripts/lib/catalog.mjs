@@ -7,6 +7,7 @@ export const TIERS = Object.freeze(['junior', 'mid', 'senior', 'principal']);
 const VALID_SOURCES = new Set(['cli', 'docs']);
 const VALID_STATUSES = new Set(['active', 'deprecated', 'removed']);
 const VALID_LIST_PARSERS = new Set(['first_column', 'lines']);
+const VALID_ID_SOURCES = new Set(['json_output', 'list_command']);
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function tierIndex(t) {
@@ -125,6 +126,36 @@ export function validateCatalog(cat) {
     for (const patField of ['quota_patterns', 'no_access_patterns', 'login_patterns', 'billing_patterns']) {
       if (!isStringArray(t[patField])) {
         errors.push(`${label}: ${patField} must be string[]`);
+      }
+    }
+
+    if (t.session !== undefined && t.session !== null) {
+      if (typeof t.session !== 'object' || Array.isArray(t.session)) {
+        errors.push(`${label}: session must be an object`);
+      } else {
+        const s = t.session;
+        if (s.resume_args !== null && s.resume_args !== undefined) {
+          if (!isStringArray(s.resume_args) || !s.resume_args.some((a) => a.includes('{session}'))) {
+            errors.push(`${label}: session.resume_args must be null or string[] containing "{session}"`);
+          }
+        }
+        if (s.id_source !== null && !VALID_ID_SOURCES.has(s.id_source)) {
+          errors.push(`${label}: invalid session.id_source "${s.id_source}"`);
+        }
+        if (s.json_args !== undefined && s.json_args !== null && !isStringArray(s.json_args)) {
+          errors.push(`${label}: session.json_args must be null or string[]`);
+        }
+        if (s.list_args !== null && !isStringArray(s.list_args)) {
+          errors.push(`${label}: session.list_args must be null or string[]`);
+        }
+        if (s.delete_args !== null && s.delete_args !== undefined) {
+          if (!isStringArray(s.delete_args) || !s.delete_args.some((a) => a.includes('{session}'))) {
+            errors.push(`${label}: session.delete_args must be null or string[] containing "{session}"`);
+          }
+        }
+        if (!VALID_SOURCES.has(s.source)) {
+          errors.push(`${label}: invalid session.source "${s.source}"`);
+        }
       }
     }
 

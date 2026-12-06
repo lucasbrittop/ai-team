@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { TIERS } from './lib/catalog.mjs';
 import {
   TeamError,
+  getCleanupMode,
   normalizeToolPath,
   teamPath,
   readTeam,
@@ -45,6 +46,7 @@ function formatShow(team) {
   const lines = [];
   const poModel = team.po?.model ? ` (${team.po.model})` : '';
   lines.push(`PO: ${team.po?.tool ?? 'unknown'}${poModel}`);
+  lines.push(`Cleanup: ${getCleanupMode(team)}`);
   lines.push(`Updated: ${team.updated ?? 'unknown'}`);
   lines.push('');
 

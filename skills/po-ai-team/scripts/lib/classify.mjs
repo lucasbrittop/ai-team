@@ -3,7 +3,6 @@ export const DEFAULT_BILLING_PATTERNS = Object.freeze([
   'insufficient credit',
   'payment required',
   '402',
-  'billing',
 ]);
 
 function matchesAny(haystack, patterns) {

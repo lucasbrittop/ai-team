@@ -33,6 +33,8 @@ Cada modelo de código que você tem acesso entra numa escada de quatro níveis:
 
 > **Dica de cota:** Rode a sessão do PO em um modelo mais barato (por exemplo, Claude Sonnet em vez de Opus ou Fable) quando a cota apertar. Se a cota do PO estiver quase acabando, avise — ele entra em **modo cota baixa**, delega a verificação pesada para um dev `mid` ou `senior` e guarda a própria cota só para decidir e commitar.
 
+**Conversas:** Correções voltam para a mesma conversa do dev (`--resume-from`) em vez de reler o repositório inteiro, e as conversas criadas pelo `po-ai-team` podem ser apagadas automaticamente ao final de cada feature (ou mediante confirmação via `cleanup.mjs`).
+
 Quer o passo a passo completo, as lições reais de uso e um exemplo do começo ao fim? Leia **[Como o PO funciona](docs/how-the-po-works.pt-BR.md)**.
 
 ---

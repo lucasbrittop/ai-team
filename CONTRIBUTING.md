@@ -30,7 +30,14 @@ Verify flags and paths against the tool's **official documentation** (`source: "
   - `base`: string array containing both `"{model}"` and `"{prompt}"` placeholders
   - `autonomous`: flags used only when `autonomous_consent: true`
   - `safe`: flags for safer headless execution when consent is declined, or `null` if none exists
-- `quota_patterns`, `no_access_patterns`, `login_patterns`, `billing_patterns`: case-insensitive substring lists
+- `quota_patterns`, `no_access_patterns`, `login_patterns`, `billing_patterns`: case-insensitive substring lists (avoid bare words like `"quota"` or `"billing"` that can appear in normal dev summaries)
+- `session` (optional): conversation reuse and cleanup metadata:
+  - `resume_args`: string array containing `"{session}"` (e.g. `["--resume", "{session}"]`, or a full subcommand containing `"{prompt}"` like Codex `["exec", "resume", "--model", "{model}", "{session}", "{prompt}"]`), or `null` if resuming is not supported
+  - `id_source`: `"json_output"`, `"list_command"`, or `null`
+  - `json_args` (optional): flags to enable JSON output when `id_source` is `"json_output"` (e.g. `["--output-format", "json"]`), or `null`
+  - `list_args`: CLI args to list conversations, or `null`
+  - `delete_args`: string array containing `"{session}"` to delete a single recorded conversation (e.g. `["conversations", "clean", "--yes", "{session}"]`), or `null` if deletion is manual
+  - `source`: `"cli"` or `"docs"`
 - `source`: `"cli"` or `"docs"`
 - `checked`: `"YYYY-MM-DD"`
 

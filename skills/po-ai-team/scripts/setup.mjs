@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadCatalog, tierIndex } from './lib/catalog.mjs';
-import { TEAM_VERSION, normalizeToolPath } from './lib/team.mjs';
+import { DEFAULT_CLEANUP, TEAM_VERSION, normalizeToolPath } from './lib/team.mjs';
 import { detectTools } from './detect.mjs';
 import { probeModel } from './probe.mjs';
 
@@ -72,6 +72,7 @@ export function buildDraftTeam({ poTool, detected, probed, now = new Date() }) {
     updated: now.toISOString(),
     po: { tool: poTool },
     allow_po_model_autonomous: false,
+    cleanup: DEFAULT_CLEANUP,
     tools,
     models,
   };

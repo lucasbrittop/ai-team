@@ -19,6 +19,7 @@ Install Antigravity CLI following the official docs at https://antigravity.googl
 - **Autonomous mode** (requires `autonomous_consent: true`): `--mode accept-edits --dangerously-skip-permissions`
 - **Safe mode** (when `autonomous_consent: false`): `--mode accept-edits`
 - `dispatch.mjs` constructs these flags automatically from `tools.json`.
+- **Resume / delete conversations:** Verified via CLI (`agy --help`, `agy conversations clean --help`). `dispatch.mjs` passes `--output-format json` to capture `conversation_id`, resumes with `--conversation <id>` via `--resume-from`, and `cleanup.mjs` deletes recorded IDs with `agy conversations clean --yes <id>`.
 
 ## Models
 
@@ -42,8 +43,8 @@ Removed models (`gemini-4-argon`, `gemini-4-flash`) were replaced by Neon and Hy
 - **Separate quotas inside `agy`:** Claude and GPT-OSS models routed through Antigravity have a separate quota pool from Gemini models. If `agy:gemini-4-neon` hits quota, `agy:claude-sonnet-5-5` can still run (and does not draw from a separate Claude Code subscription, so `po_quota` is `false` when Claude Code is the PO).
 - **Orchestrator quota warning:** Orchestrators run an entire phase in one job and can burn through weekly quota mid-job. Test them on a small phase first before committing a large feature.
 - **Detected patterns (`tools.json`):**
-  - Quota (`QUOTA`, exit `3`): `429`, `RESOURCE_EXHAUSTED`, `quota`, `rate limit`, `too many requests`, `exhausted`.
-  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`, `billing`.
+  - Quota (`QUOTA`, exit `3`): `429`, `RESOURCE_EXHAUSTED`, `quota exceeded`, `rate limit exceeded`, `usage limit reached`, `too many requests`.
+  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`.
   - No access (`NO_ACCESS`, exit `4`): `403`, `PERMISSION_DENIED`, `not available for your plan`, `model not found`, `does not have access`, `not allowed`, `upgrade your plan`.
   - Login (`ERROR`, exit `1`): `401`, `UNAUTHENTICATED`, `not logged in`, `please login`, `agy login`, `authentication required`.
 

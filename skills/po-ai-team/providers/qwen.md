@@ -19,6 +19,7 @@ Install Qwen Code following https://github.com/QwenLM/qwen-code, then complete a
 - **Base flags:** `-p "<prompt>" --model <variant>`
 - **Autonomous mode** (requires `autonomous_consent: true`): `--approval-mode yolo`
 - **Safe mode** (when `autonomous_consent: false`): `--approval-mode auto-edit`
+- **Resume / delete conversations:** `--output-format json` prints `session_id` and `--resume <id>` resumes a previous job (`--resume-from`). Non-interactive CLI deletion is not supported (`delete_args: null`; `cleanup.mjs` reports `manual` — delete interactively with `/delete` or check https://github.com/QwenLM/qwen-code).
 
 ## Models
 
@@ -33,8 +34,8 @@ Active catalog families (weakest to strongest):
 ## Quota & errors
 
 - **Detected patterns (`tools.json`):**
-  - Quota (`QUOTA`, exit `3`): `429`, `rate limit`, `quota`, `throttling`, `too many requests`, `exhausted`.
-  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`, `billing`.
+  - Quota (`QUOTA`, exit `3`): `429`, `quota exceeded`, `rate limit exceeded`, `usage limit reached`, `throttling`, `too many requests`.
+  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`.
   - No access (`NO_ACCESS`, exit `4`): `403`, `model not found`, `access denied`, `not available`, `invalidmodel`.
   - Login (`ERROR`, exit `1`): `401`, `unauthorized`, `not logged in`, `authentication required`, `invalid api key`.
 

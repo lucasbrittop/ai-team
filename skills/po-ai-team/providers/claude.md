@@ -19,6 +19,8 @@ Install Claude Code following https://docs.anthropic.com/en/docs/claude-code/cli
 - **Autonomous mode** (requires `autonomous_consent: true`): `--dangerously-skip-permissions`
 - **Safe mode** (when `autonomous_consent: false`): `--permission-mode acceptEdits`
 - When Claude Code is the PO and a Claude model must write code as a last resort, dispatch it via `dispatch.mjs` (`claude -p`) so it runs in a separate session and keeps the PO chat lean.
+- **Resume / delete conversations:** `--output-format json` prints `session_id` and `--resume <id>` resumes a previous job (`--resume-from`). Single-session CLI deletion is not supported (`delete_args: null`; `cleanup.mjs` reports `manual` — transcripts age out automatically after 30 days by default; check https://docs.anthropic.com/en/docs/claude-code/cli-reference).
+- **App-session alternative (Claude desktop):** When the PO runs inside an app that can start a separate project session (such as Claude desktop) and `claude -p` reports `BILLING`, the PO may start a new session in the project with the brief instead so it uses the subscription. `watch.mjs` cannot track an app-started session, so verify from its report and run checks yourself.
 
 ## Models
 
@@ -33,12 +35,12 @@ Active catalog families (weakest to strongest):
 ## Quota & errors
 
 - **Detected patterns (`tools.json`):**
-  - Quota (`QUOTA`, exit `3`): `429`, `rate_limit_error`, `usage limit`, `limit reached`, `quota`, `overloaded_error`, `too many requests`.
-  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`, `billing`.
+  - Quota (`QUOTA`, exit `3`): `429`, `rate_limit_error`, `overloaded_error`, `quota exceeded`, `rate limit exceeded`, `usage limit reached`, `too many requests`.
+  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`.
   - No access (`NO_ACCESS`, exit `4`): `403`, `not_found_error`, `model not available`, `not available for your plan`, `does not have access`, `permission_error`.
   - Login (`ERROR`, exit `1`): `401`, `authentication_error`, `not logged in`, `please run /login`, `claude login`, `invalid api key`.
 - **Headless billing vs. interactive subscription:** `claude -p` can bill a different account than your interactive Claude subscription — for example, if `ANTHROPIC_API_KEY` is set in the shell environment (which takes precedence over subscription login) or if the CLI is logged into an Anthropic Console API-billing account (`claude auth login --console`). `"Credit balance is too low"` is a **billing** error (`BILLING`, exit `9`), not plan quota (`QUOTA`).
-  - **Check which account headless uses:** Run `claude auth status` (or `claude auth status --text`) in the same terminal environment to inspect `authMethod` (e.g., `claude.ai` vs. `api_key`), and check whether `ANTHROPIC_API_KEY` is set in your shell/profile (or run `/status` inside an interactive session).
+  - **Check which account headless uses:** Run `claude auth status` (or `claude auth status --text`) in the same terminal environment to inspect `authMethod` (e.g., `claude.ai` vs. `api_key`), and check whether `ANTHROPIC_API_KEY` is set in your shell/profile (or run `/status` inside an interactive session). If `claude auth status` shows no active subscription (only an API/Console account), headless `claude -p` bills API credit — re-login with your subscription account.
   - **Switch back to your Claude subscription:** Unset `ANTHROPIC_API_KEY` from your current shell and shell profile (then open a fresh terminal), and re-authenticate against your subscription with `claude auth logout` followed by `claude auth login` (without `--console`). See the official CLI reference at https://docs.anthropic.com/en/docs/claude-code/cli-reference for full auth options.
 - When Claude Code is your PO, mark `claude:*` entries in `team.json` with `po_quota: true` so `team.mjs next` spares your PO quota unless `--allow-po-quota` is passed.
 

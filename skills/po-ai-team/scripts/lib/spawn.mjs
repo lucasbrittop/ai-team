@@ -126,9 +126,10 @@ export function spawnTool(exe, args = [], opts = {}) {
 }
 
 export function spawnToolDetached(exe, args = [], opts = {}) {
-  const { cwd, logFile, exitCodeFile, env } = opts;
+  const { cwd, logFile, exitCodeFile, metaFile, metaBase, captureSessionId = false, env } = opts;
   const { command, spawnArgs, extraOpts } = buildSpawnSpec(exe, args);
   const resolvedExitCodeFile = exitCodeFile ? path.resolve(exitCodeFile) : null;
+  const resolvedMetaFile = metaFile ? path.resolve(metaFile) : null;
 
   let fd = null;
   let stdio = 'ignore';
@@ -146,22 +147,29 @@ export function spawnToolDetached(exe, args = [], opts = {}) {
     let launchArgs = spawnArgs;
     let launchExtra = extraOpts;
 
-    // Relay through a detached node process when recording exitCodeFile or when
-    // spawning a Windows .cmd/.bat shim with a logFile (direct detached cmd.exe
-    // drops stdout/stderr from console children like node.exe inside npm shims).
-    if (resolvedExitCodeFile || (isWinCmd(exe) && logFile)) {
+    // Relay through a detached node process when recording exitCodeFile,
+    // capturing session_id into meta.json, or spawning a Windows .cmd/.bat shim
+    // with a logFile (direct detached cmd.exe drops stdout/stderr from console children).
+    if (resolvedExitCodeFile || captureSessionId || (isWinCmd(exe) && logFile)) {
       const relayScript =
         "const fs=require('node:fs');" +
         "const path=require('node:path');" +
         "const {spawn}=require('node:child_process');" +
         'const spec=JSON.parse(process.argv[1]);' +
-        "const spawnOpts={stdio:spec.hasLog?['ignore','pipe','pipe']:'ignore',windowsHide:true};" +
+        "const spawnOpts={stdio:(spec.hasLog||spec.captureSessionId)?['ignore','pipe','pipe']:'ignore',windowsHide:true};" +
         'if(spec.windowsVerbatimArguments)spawnOpts.windowsVerbatimArguments=true;' +
+        "const fields=['conversation_id','session_id','sessionId','sessionID','thread_id'];" +
+        "const valid=(v)=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=256&&!/[\\s\\r\\n]/.test(v.trim())&&!v.trim().startsWith('-');" +
+        'const pick=(o)=>{if(!o||typeof o!=="object"||Array.isArray(o))return null;for(const f of fields){if(valid(o[f]))return o[f].trim();}if(o.session&&typeof o.session==="object"&&valid(o.session.id))return o.session.id.trim();if(o.data&&typeof o.data==="object"){for(const f of fields){if(valid(o.data[f]))return o.data[f].trim();}}return null;};' +
+        'const extract=(txt)=>{const raw=String(txt||"").trim();if(!raw)return null;if(raw.startsWith("{")&&raw.endsWith("}")){try{const id=pick(JSON.parse(raw));if(id)return id;}catch{}}const lines=raw.split(/\\r?\\n/);for(let i=lines.length-1;i>=0;i--){const l=lines[i].trim();if(!l.startsWith("{")||!l.endsWith("}"))continue;try{const id=pick(JSON.parse(l));if(id)return id;}catch{}}const last=raw.lastIndexOf("}");if(last>0){let idx=raw.indexOf("{");while(idx!==-1&&idx<last){try{const id=pick(JSON.parse(raw.slice(idx,last+1)));if(id)return id;}catch{}idx=raw.indexOf("{",idx+1);}}return null;};' +
+        'const updateMeta=(sid)=>{if(!sid||!spec.metaFile)return;try{let m=null;if(fs.existsSync(spec.metaFile)){try{m=JSON.parse(fs.readFileSync(spec.metaFile,"utf8"));}catch{m=null;}}if(!m||typeof m!=="object"){m={...(spec.metaBase||{}),pid:process.pid};}if(!m.session_id){m.session_id=sid;const tmp=spec.metaFile+".tmp."+process.pid;fs.writeFileSync(tmp,JSON.stringify(m,null,2)+"\\n","utf8");fs.renameSync(tmp,spec.metaFile);}}catch{}};' +
         "const writeCode=(code)=>{if(!spec.exitCodeFile)return;try{fs.mkdirSync(path.dirname(spec.exitCodeFile),{recursive:true});fs.writeFileSync(spec.exitCodeFile,String(code)+'\\n','utf8');}catch{}};" +
         'const c=spawn(spec.command,spec.args,spawnOpts);' +
-        'if(spec.hasLog){c.stdout.pipe(process.stdout);c.stderr.pipe(process.stderr);}' +
+        'let captured="";const MAX_CAP=262144;' +
+        'if(c.stdout){c.stdout.on("data",(buf)=>{if(spec.hasLog)process.stdout.write(buf);if(spec.captureSessionId){captured+=buf.toString("utf8");if(captured.length>MAX_CAP)captured=captured.slice(-MAX_CAP);}});}' +
+        'if(c.stderr){c.stderr.on("data",(buf)=>{if(spec.hasLog)process.stderr.write(buf);});}' +
         "c.on('error',(e)=>{if(spec.hasLog)process.stderr.write(String(e)+'\\n');writeCode(1);process.exit(1);});" +
-        "c.on('close',(code)=>{const finalCode=typeof code==='number'?code:1;writeCode(finalCode);process.exit(finalCode);});";
+        "c.on('close',(code)=>{const finalCode=typeof code==='number'?code:1;if(spec.captureSessionId){const sid=extract(captured);if(sid)updateMeta(sid);}writeCode(finalCode);process.exit(finalCode);});";
       launchCmd = process.execPath;
       launchArgs = [
         '-e',
@@ -172,6 +180,9 @@ export function spawnToolDetached(exe, args = [], opts = {}) {
           windowsVerbatimArguments: Boolean(extraOpts.windowsVerbatimArguments),
           hasLog: Boolean(logFile),
           exitCodeFile: resolvedExitCodeFile,
+          metaFile: resolvedMetaFile,
+          metaBase: metaBase || null,
+          captureSessionId: Boolean(captureSessionId),
         }),
       ];
       launchExtra = {};

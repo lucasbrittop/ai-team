@@ -33,6 +33,8 @@ Every coding model you have access to sits on a four-tier ladder:
 
 > **Quota tip:** Run the PO session on a cheaper model (for example, Claude Sonnet instead of Opus or Fable) when quota is tight. When your PO allowance is nearly gone, tell the PO — it switches to **low-quota mode**, delegating heavy verification to a `mid` or `senior` dev and saving its own quota strictly for deciding and committing.
 
+**Conversations:** Fix-ups go back to the same dev conversation (`--resume-from`) instead of re-reading the repository, and finished conversations created by `po-ai-team` can be cleaned up automatically after each feature (or on prompt via `cleanup.mjs`).
+
 Want the full walkthrough, real-world lessons, and an end-to-end example? Read **[How the PO Works](docs/how-the-po-works.md)**.
 
 ---

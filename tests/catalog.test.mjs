@@ -78,6 +78,48 @@ test('agy tool entry matches verified CLI configuration', () => {
   assert.deepEqual(agy.headless.safe, ['--mode', 'accept-edits']);
   assert.ok(agy.quota_patterns.includes('429'));
   assert.ok(agy.quota_patterns.includes('RESOURCE_EXHAUSTED'));
+  assert.ok(agy.session, 'agy must define a session block');
+  assert.equal(agy.session.source, 'cli');
+  assert.deepEqual(agy.session.resume_args, ['--conversation', '{session}']);
+  assert.equal(agy.session.id_source, 'json_output');
+  assert.deepEqual(agy.session.json_args, ['--output-format', 'json']);
+  assert.deepEqual(agy.session.delete_args, ['conversations', 'clean', '--yes', '{session}']);
+});
+
+test('every tool in catalog has a valid session block and invalid session blocks are caught', () => {
+  const cat = loadCatalog();
+  for (const tool of cat.tools) {
+    assert.ok(tool.session && typeof tool.session === 'object', `${tool.id} missing session block`);
+    assert.ok(['cli', 'docs'].includes(tool.session.source), `${tool.id} invalid session.source`);
+    assert.ok(
+      tool.session.id_source === null || ['json_output', 'list_command'].includes(tool.session.id_source),
+      `${tool.id} invalid session.id_source`,
+    );
+  }
+
+  const badSession = {
+    tools: cat.tools.map((t, i) =>
+      i === 0
+        ? {
+            ...t,
+            session: {
+              resume_args: ['--resume'], // missing {session}
+              id_source: 'magic',
+              list_args: 'bad',
+              delete_args: ['clean'], // missing {session}
+              source: 'blog',
+            },
+          }
+        : t,
+    ),
+    models: cat.models,
+  };
+  const errs = validateCatalog(badSession);
+  assert.ok(errs.some((e) => e.includes('resume_args')), errs.join('; '));
+  assert.ok(errs.some((e) => e.includes('id_source')), errs.join('; '));
+  assert.ok(errs.some((e) => e.includes('list_args')), errs.join('; '));
+  assert.ok(errs.some((e) => e.includes('delete_args')), errs.join('; '));
+  assert.ok(errs.some((e) => e.includes('session.source')), errs.join('; '));
 });
 
 test('agy models match verified 2026-12-03 CLI catalog including orchestrators and removed entries', () => {

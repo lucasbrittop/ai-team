@@ -20,19 +20,32 @@
       "autonomous": ["--autonomous"],
       "safe": ["--safe"]
     },
-    "quota_patterns": ["429", "RESOURCE_EXHAUSTED", "quota"],
+    "quota_patterns": [
+      "429",
+      "RESOURCE_EXHAUSTED",
+      "quota exceeded",
+      "rate limit exceeded",
+      "usage limit reached"
+    ],
     "no_access_patterns": ["403", "PERMISSION_DENIED", "not available for your plan"],
     "login_patterns": ["401", "not logged in"],
     "billing_patterns": [
       "credit balance is too low",
       "insufficient credit",
       "payment required",
-      "402",
-      "billing"
+      "402"
     ],
     "docs_url": "https://example.com/fake",
+    "session": {
+      "resume_args": ["--conversation", "{session}"],
+      "id_source": "json_output",
+      "json_args": ["--output-format", "json"],
+      "list_args": ["conversations", "list"],
+      "delete_args": ["conversations", "clean", "--yes", "{session}"],
+      "source": "cli"
+    },
     "source": "cli",
-    "checked": "2026-12-03"
+    "checked": "2026-12-06"
   },
   {
     "id": "fake-nosafe",
@@ -62,11 +75,18 @@
       "credit balance is too low",
       "insufficient credit",
       "payment required",
-      "402",
-      "billing"
+      "402"
     ],
     "docs_url": "https://example.com/fake-nosafe",
+    "session": {
+      "resume_args": null,
+      "id_source": null,
+      "json_args": null,
+      "list_args": null,
+      "delete_args": null,
+      "source": "docs"
+    },
     "source": "docs",
-    "checked": "2026-12-03"
+    "checked": "2026-12-06"
   }
 ]

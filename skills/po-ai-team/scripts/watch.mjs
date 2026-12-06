@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadCatalog } from './lib/catalog.mjs';
 import { classifyOutput } from './lib/classify.mjs';
+import { extractSessionIdFromLog } from './lib/session.mjs';
 import { killProcessTree } from './lib/spawn.mjs';
 
 const EXIT_CODES = {
@@ -175,9 +176,35 @@ async function main() {
   const classifyTail = logText.slice(-2000);
   const exitCode = readExitCode(exitCodePath);
 
+  // Re-read meta.json in case the detached runner recorded session_id on exit.
+  let latestMeta = meta;
+  try {
+    latestMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+  } catch {
+    latestMeta = meta;
+  }
+  let sessionId =
+    typeof latestMeta?.session_id === 'string' && latestMeta.session_id.trim()
+      ? latestMeta.session_id.trim()
+      : null;
+  if (!sessionId) {
+    const extracted = extractSessionIdFromLog(logText);
+    if (extracted) {
+      sessionId = extracted;
+      try {
+        const updatedMeta = { ...latestMeta, session_id: sessionId };
+        fs.writeFileSync(metaPath, JSON.stringify(updatedMeta, null, 2) + '\n', 'utf8');
+      } catch {
+        // ignore meta write error
+      }
+    }
+  }
+
   let status;
   if (stalled) {
     status = 'STALLED';
+  } else if (exitCode === 0) {
+    status = 'FINISHED';
   } else {
     let tool = null;
     try {
@@ -199,6 +226,7 @@ async function main() {
     pid: meta.pid,
     started: meta.started,
     finished: new Date().toISOString(),
+    session_id: sessionId,
     log_tail: tail800,
   };
   fs.writeFileSync(resultPath, JSON.stringify(result, null, 2) + '\n', 'utf8');

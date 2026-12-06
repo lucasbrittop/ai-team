@@ -604,3 +604,283 @@ test('second dispatch in same job dir archives previous attempt to attempt-1 and
     sb.cleanup();
   }
 });
+
+test('watch: exit code 0 wins regardless of log text; narrowed patterns apply on non-zero exit', async () => {
+  const sb = makeSandbox();
+  try {
+    const makeFinishedJob = (name, logContent, exitCodeVal) => {
+      const dir = path.join(sb.root, name);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, 'meta.json'),
+        JSON.stringify({
+          tool: 'fake',
+          model: 'fake-a',
+          pid: 99999999,
+          started: '2026-12-06T12:00:00Z',
+          brief: sb.briefPath,
+          mode: 'autonomous',
+        }),
+        'utf8',
+      );
+      fs.writeFileSync(path.join(dir, 'log.txt'), logContent, 'utf8');
+      if (exitCodeVal !== null) {
+        fs.writeFileSync(path.join(dir, 'exit-code'), `${exitCodeVal}\n`, 'utf8');
+      }
+      return dir;
+    };
+
+    // 1. Plain words "implemented quota and billing handling" + exit 0 -> FINISHED (exit 0)
+    const dir1 = makeFinishedJob('job-prose-ok', 'implemented quota and billing handling\n', 0);
+    const w1 = await spawnTool(
+      process.execPath,
+      [watchCli, '--job', dir1, '--stall-min', '5', '--poll-sec', '1'],
+      { env: sb.env() },
+    );
+    assert.equal(w1.code, 0, w1.output);
+    assert.equal(w1.output.split(/\r?\n/)[0].trim(), 'FINISHED');
+
+    // 2. Even real error strings + exit 0 -> FINISHED (exit code 0 wins)
+    const dir2 = makeFinishedJob('job-429-ok', 'Tested Error 429 RESOURCE_EXHAUSTED handling\n', 0);
+    const w2 = await spawnTool(
+      process.execPath,
+      [watchCli, '--job', dir2, '--stall-min', '5', '--poll-sec', '1'],
+      { env: sb.env() },
+    );
+    assert.equal(w2.code, 0, w2.output);
+    assert.equal(w2.output.split(/\r?\n/)[0].trim(), 'FINISHED');
+
+    // 3. Same plain words + exit 1 -> ERROR (exit 1), NOT QUOTA or BILLING
+    const dir3 = makeFinishedJob('job-prose-err', 'implemented quota and billing handling\n', 1);
+    const w3 = await spawnTool(
+      process.execPath,
+      [watchCli, '--job', dir3, '--stall-min', '5', '--poll-sec', '1'],
+      { env: sb.env() },
+    );
+    assert.equal(w3.code, 1, w3.output);
+    assert.equal(w3.output.split(/\r?\n/)[0].trim(), 'ERROR');
+
+    // 4. Error 429 RESOURCE_EXHAUSTED + exit 1 -> QUOTA (exit 3)
+    const dir4 = makeFinishedJob('job-429-err', 'Error 429 RESOURCE_EXHAUSTED\n', 1);
+    const w4 = await spawnTool(
+      process.execPath,
+      [watchCli, '--job', dir4, '--stall-min', '5', '--poll-sec', '1'],
+      { env: sb.env() },
+    );
+    assert.equal(w4.code, 3, w4.output);
+    assert.equal(w4.output.split(/\r?\n/)[0].trim(), 'QUOTA');
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test('dispatch + watch capture session_id in meta.json and result.json and support --resume-from', async () => {
+  const sb = makeSandbox();
+  const job1 = path.join(sb.root, 'job-1');
+  const job2 = path.join(sb.root, 'job-2');
+  const brief2 = path.join(sb.root, 'brief-fix.md');
+  const argsLog = path.join(sb.root, 'fake-args.jsonl');
+  fs.writeFileSync(brief2, '# Fix-up brief\n', 'utf8');
+  try {
+    // 1. First dispatch with fake tool in JSON mode captures fake conversation_id
+    const d1 = await spawnTool(
+      process.execPath,
+      [dispatchCli, '--tool', 'fake', '--model', 'fake-a', '--brief', sb.briefPath, '--job', job1],
+      { env: sb.env({ FAKE_MODE: 'ok', FAKE_SESSION_ID: 'conv-fake-001', FAKE_ARGS_LOG: argsLog }) },
+    );
+    assert.equal(d1.code, 0, d1.output);
+
+    const w1 = await spawnTool(
+      process.execPath,
+      [watchCli, '--job', job1, '--stall-min', '5', '--poll-sec', '1'],
+      { env: sb.env() },
+    );
+    assert.equal(w1.code, 0, w1.output);
+
+    const meta1 = JSON.parse(fs.readFileSync(path.join(job1, 'meta.json'), 'utf8'));
+    const res1 = JSON.parse(fs.readFileSync(path.join(job1, 'result.json'), 'utf8'));
+    assert.equal(meta1.session_id, 'conv-fake-001');
+    assert.equal(res1.session_id, 'conv-fake-001');
+
+    // 2. Resume from job-1 with same tool + model launches with --conversation conv-fake-001
+    const d2 = await spawnTool(
+      process.execPath,
+      [
+        dispatchCli,
+        '--tool',
+        'fake',
+        '--model',
+        'fake-a',
+        '--brief',
+        brief2,
+        '--job',
+        job2,
+        '--resume-from',
+        job1,
+      ],
+      { env: sb.env({ FAKE_MODE: 'ok', FAKE_ARGS_LOG: argsLog }) },
+    );
+    assert.equal(d2.code, 0, d2.output);
+
+    const w2 = await spawnTool(
+      process.execPath,
+      [watchCli, '--job', job2, '--stall-min', '5', '--poll-sec', '1'],
+      { env: sb.env() },
+    );
+    assert.equal(w2.code, 0, w2.output);
+
+    const meta2 = JSON.parse(fs.readFileSync(path.join(job2, 'meta.json'), 'utf8'));
+    const res2 = JSON.parse(fs.readFileSync(path.join(job2, 'result.json'), 'utf8'));
+    assert.equal(meta2.session_id, 'conv-fake-001');
+    assert.equal(meta2.resumed_from, path.resolve(job1));
+    assert.equal(res2.session_id, 'conv-fake-001');
+
+    const loggedCalls = fs
+      .readFileSync(argsLog, 'utf8')
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => JSON.parse(line));
+    assert.equal(loggedCalls.length, 2);
+    assert.ok(loggedCalls[0].includes('--output-format'), `first call missing --output-format: ${loggedCalls[0]}`);
+    assert.ok(loggedCalls[0].includes('json'), `first call missing json: ${loggedCalls[0]}`);
+    const convIdx = loggedCalls[1].indexOf('--conversation');
+    assert.ok(convIdx >= 0, `resume call missing --conversation: ${loggedCalls[1]}`);
+    assert.equal(loggedCalls[1][convIdx + 1], 'conv-fake-001');
+    assert.ok(
+      loggedCalls[1].some((a) => a.includes('brief-fix.md')),
+      `resume call missing new brief: ${loggedCalls[1]}`,
+    );
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test('dispatch --resume-from exits 11 on tool/model mismatch, missing session_id, or unsupported resume_args', async () => {
+  const sb = makeSandbox({
+    nosafeConsent: true,
+    extraModels: [
+      {
+        tool: 'fake',
+        id: 'fake-b',
+        variant: 'fake-b',
+        tier: 'mid',
+        status: 'available',
+        reason: null,
+        checked: '2026-12-06',
+        quota_until: null,
+        po_quota: false,
+      },
+    ],
+  });
+  try {
+    const prevWithSession = path.join(sb.root, 'prev-ok');
+    fs.mkdirSync(prevWithSession, { recursive: true });
+    fs.writeFileSync(
+      path.join(prevWithSession, 'result.json'),
+      JSON.stringify({ tool: 'fake', model: 'fake-a', session_id: 'conv-abc', status: 'FINISHED' }),
+      'utf8',
+    );
+
+    const prevNoSession = path.join(sb.root, 'prev-nosession');
+    fs.mkdirSync(prevNoSession, { recursive: true });
+    fs.writeFileSync(
+      path.join(prevNoSession, 'result.json'),
+      JSON.stringify({ tool: 'fake', model: 'fake-a', session_id: null, status: 'FINISHED' }),
+      'utf8',
+    );
+
+    const prevNosafe = path.join(sb.root, 'prev-nosafe');
+    fs.mkdirSync(prevNosafe, { recursive: true });
+    fs.writeFileSync(
+      path.join(prevNosafe, 'result.json'),
+      JSON.stringify({ tool: 'fake-nosafe', model: 'nosafe-a', session_id: 'conv-ns', status: 'FINISHED' }),
+      'utf8',
+    );
+
+    // 1. Model differs
+    const rModel = await spawnTool(
+      process.execPath,
+      [
+        dispatchCli,
+        '--tool',
+        'fake',
+        '--model',
+        'fake-b',
+        '--brief',
+        sb.briefPath,
+        '--job',
+        path.join(sb.root, 'j-model'),
+        '--resume-from',
+        prevWithSession,
+      ],
+      { env: sb.env({ FAKE_MODE: 'ok' }) },
+    );
+    assert.equal(rModel.code, 11, rModel.output);
+    assert.match(rModel.output, /model/i);
+
+    // 2. Tool differs
+    const rTool = await spawnTool(
+      process.execPath,
+      [
+        dispatchCli,
+        '--tool',
+        'fake-nosafe',
+        '--model',
+        'nosafe-a',
+        '--brief',
+        sb.briefPath,
+        '--job',
+        path.join(sb.root, 'j-tool'),
+        '--resume-from',
+        prevWithSession,
+      ],
+      { env: sb.env({ FAKE_MODE: 'ok' }) },
+    );
+    assert.equal(rTool.code, 11, rTool.output);
+    assert.match(rTool.output, /tool/i);
+
+    // 3. No session_id recorded
+    const rNoSid = await spawnTool(
+      process.execPath,
+      [
+        dispatchCli,
+        '--tool',
+        'fake',
+        '--model',
+        'fake-a',
+        '--brief',
+        sb.briefPath,
+        '--job',
+        path.join(sb.root, 'j-nosid'),
+        '--resume-from',
+        prevNoSession,
+      ],
+      { env: sb.env({ FAKE_MODE: 'ok' }) },
+    );
+    assert.equal(rNoSid.code, 11, rNoSid.output);
+    assert.match(rNoSid.output, /session_id/i);
+
+    // 4. Tool has no resume_args
+    const rNoResume = await spawnTool(
+      process.execPath,
+      [
+        dispatchCli,
+        '--tool',
+        'fake-nosafe',
+        '--model',
+        'nosafe-a',
+        '--brief',
+        sb.briefPath,
+        '--job',
+        path.join(sb.root, 'j-noresume'),
+        '--resume-from',
+        prevNosafe,
+      ],
+      { env: sb.env({ FAKE_MODE: 'ok' }) },
+    );
+    assert.equal(rNoResume.code, 11, rNoResume.output);
+    assert.match(rNoResume.output, /resume_args/i);
+  } finally {
+    sb.cleanup();
+  }
+});

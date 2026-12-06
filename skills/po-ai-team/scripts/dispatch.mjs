@@ -3,6 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadCatalog } from './lib/catalog.mjs';
+import {
+  buildJsonOutputArgs,
+  buildResumeArgs,
+  readJobSessionInfo,
+} from './lib/session.mjs';
 import { spawnToolDetached } from './lib/spawn.mjs';
 import { TeamError, readTeam } from './lib/team.mjs';
 import { findToolBinary } from './detect.mjs';
@@ -83,11 +88,12 @@ function main() {
   const brief = flags.brief;
   const jobDir = flags.job;
   const isContinue = Boolean(flags.continue);
+  const resumeFrom = typeof flags['resume-from'] === 'string' ? flags['resume-from'] : null;
   const cwd = typeof flags.cwd === 'string' ? flags.cwd : process.cwd();
 
   if (!toolId || !model || !brief || !jobDir) {
     process.stderr.write(
-      'Usage: dispatch.mjs --tool <id> --model <variant> --brief <path> --job <dir> [--continue] [--cwd <repo>]\n',
+      'Usage: dispatch.mjs --tool <id> --model <variant> --brief <path> --job <dir> [--continue] [--resume-from <prev-job-dir>] [--cwd <repo>]\n',
     );
     process.exit(1);
   }
@@ -151,7 +157,56 @@ function main() {
   const baseArgs = (tool.headless.base || []).map((arg) =>
     arg.replace(/\{model\}/g, model).replace(/\{prompt\}/g, prompt),
   );
-  const fullArgs = [...baseArgs, ...modeArgs];
+  const jsonArgs = buildJsonOutputArgs(tool);
+
+  let resumedSessionId = null;
+  let resumedFromPath = null;
+  let coreArgs = baseArgs;
+
+  if (resumeFrom) {
+    const prev = readJobSessionInfo(resumeFrom);
+    if (!prev.exists) {
+      process.stderr.write(
+        `Cannot resume from "${resumeFrom}": no meta.json or result.json found.\n`,
+      );
+      process.exit(11);
+    }
+    if (prev.tool !== toolId) {
+      process.stderr.write(
+        `Cannot resume from "${resumeFrom}": previous job used tool "${prev.tool}", but --tool is "${toolId}".\n`,
+      );
+      process.exit(11);
+    }
+    if (prev.model !== model) {
+      process.stderr.write(
+        `Cannot resume from "${resumeFrom}": previous job used model "${prev.model}", but --model is "${model}".\n`,
+      );
+      process.exit(11);
+    }
+    if (!prev.session_id) {
+      process.stderr.write(
+        `Cannot resume from "${resumeFrom}": no session_id recorded in previous job.\n`,
+      );
+      process.exit(11);
+    }
+    const builtResume = buildResumeArgs(tool, {
+      baseArgs,
+      model,
+      prompt,
+      sessionId: prev.session_id,
+    });
+    if (!builtResume) {
+      process.stderr.write(
+        `Cannot resume with tool "${toolId}": tool has no session.resume_args configured.\n`,
+      );
+      process.exit(11);
+    }
+    coreArgs = builtResume;
+    resumedSessionId = prev.session_id;
+    resumedFromPath = prev.job_dir;
+  }
+
+  const fullArgs = [...coreArgs, ...modeArgs, ...jsonArgs];
 
   const absJobDir = path.resolve(jobDir);
   fs.mkdirSync(absJobDir, { recursive: true });
@@ -169,10 +224,26 @@ function main() {
     // ignore if not present
   }
 
+  const started = new Date().toISOString();
+  const metaBase = {
+    tool: toolId,
+    model,
+    started,
+    brief,
+    mode,
+    prompt,
+    ...(resumedSessionId ? { session_id: resumedSessionId } : {}),
+    ...(resumedFromPath ? { resumed_from: resumedFromPath } : {}),
+  };
+
+  const captureSessionId = !resumedSessionId && tool.session?.id_source === 'json_output';
   const { pid } = spawnToolDetached(exePath, fullArgs, {
     cwd,
     logFile,
     exitCodeFile,
+    metaFile,
+    metaBase,
+    captureSessionId,
   });
 
   if (typeof pid !== 'number' || pid <= 0) {
@@ -180,16 +251,33 @@ function main() {
     process.exit(1);
   }
 
+  // If the fast detached child already wrote session_id into meta.json, preserve it.
+  let existingSessionId = resumedSessionId;
+  if (!existingSessionId && fs.existsSync(metaFile)) {
+    try {
+      const existing = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+      if (typeof existing?.session_id === 'string' && existing.session_id.trim()) {
+        existingSessionId = existing.session_id.trim();
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   const meta = {
     tool: toolId,
     model,
     pid,
-    started: new Date().toISOString(),
+    started,
     brief,
     mode,
     prompt,
+    ...(existingSessionId ? { session_id: existingSessionId } : {}),
+    ...(resumedFromPath ? { resumed_from: resumedFromPath } : {}),
   };
-  fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+  const tmpMeta = `${metaFile}.tmp.${process.pid}`;
+  fs.writeFileSync(tmpMeta, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmpMeta, metaFile);
 
   process.stdout.write(`pid=${pid}\njob=${absJobDir}\nlog=${logFile}\n`);
 }

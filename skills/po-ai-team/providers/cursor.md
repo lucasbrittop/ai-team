@@ -18,6 +18,7 @@ Install Cursor CLI following https://docs.cursor.com/cli/overview, then authenti
 - **Base flags:** `-p "<prompt>" --model <variant>`
 - **Autonomous mode** (requires `autonomous_consent: true`): `--force --trust`
 - **Safe mode:** `null` (not available). If `autonomous_consent` is `false` in `team.json`, `dispatch.mjs` exits `7` ("tool not usable without autonomous consent"). Only include `cursor` in active dev duty when the user explicitly consents during setup.
+- **Resume / delete conversations:** `--output-format json` prints `sessionId` and `--resume <id>` resumes a previous job (`--resume-from`). Non-interactive CLI deletion is not supported (`delete_args: null`; `cleanup.mjs` reports `manual` — delete via interactive `agent ls` or check https://docs.cursor.com/cli/overview).
 
 ## Models
 
@@ -32,8 +33,8 @@ Active catalog families (weakest to strongest):
 ## Quota & errors
 
 - **Detected patterns (`tools.json`):**
-  - Quota (`QUOTA`, exit `3`): `429`, `rate limit`, `usage limit`, `quota`, `too many requests`, `fast requests`.
-  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`, `billing`.
+  - Quota (`QUOTA`, exit `3`): `429`, `quota exceeded`, `rate limit exceeded`, `usage limit reached`, `too many requests`, `fast requests`.
+  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`.
   - No access (`NO_ACCESS`, exit `4`): `403`, `model not available`, `upgrade your plan`, `not enabled`, `permission denied`.
   - Login (`ERROR`, exit `1`): `401`, `not logged in`, `agent login`, `authentication required`, `unauthorized`.
 

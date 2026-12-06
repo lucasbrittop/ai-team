@@ -4,7 +4,13 @@ import path from 'node:path';
 import { TIERS, tierIndex } from './catalog.mjs';
 
 export const TEAM_VERSION = 1;
+export const DEFAULT_CLEANUP = 'ask';
+export const VALID_CLEANUP_MODES = Object.freeze(['auto', 'ask', 'never']);
 const VALID_STATUSES = new Set(['available', 'unavailable', 'quota', 'billing', 'error']);
+
+export function getCleanupMode(team) {
+  return VALID_CLEANUP_MODES.includes(team?.cleanup) ? team.cleanup : DEFAULT_CLEANUP;
+}
 
 export class TeamError extends Error {
   constructor(code, message) {
@@ -132,6 +138,12 @@ export function validateTeam(team) {
     typeof team.allow_po_model_autonomous !== 'boolean'
   ) {
     errors.push('allow_po_model_autonomous must be a boolean');
+  }
+
+  if (team.cleanup !== undefined && !VALID_CLEANUP_MODES.includes(team.cleanup)) {
+    errors.push(
+      `cleanup must be one of ${VALID_CLEANUP_MODES.join(', ')} (got ${JSON.stringify(team.cleanup)})`,
+    );
   }
 
   if (!Array.isArray(team.models)) {

@@ -19,6 +19,7 @@ Install Codex CLI following https://developers.openai.com/codex/cli/, then authe
 - **Base flags:** `exec --model <variant> "<prompt>"`
 - **Autonomous mode** (requires `autonomous_consent: true`): `--dangerously-bypass-approvals-and-sandbox`
 - **Safe mode** (when `autonomous_consent: false`): `--sandbox workspace-write`
+- **Resume / delete conversations:** `codex exec --json` emits `thread_id` and `codex exec resume --model <variant> <id> "<prompt>"` resumes a previous job (`--resume-from`). Non-interactive deletion is not supported (`delete_args: null`; `cleanup.mjs` reports `manual` — delete interactively with `/delete` or check https://developers.openai.com/codex/cli/).
 
 ## Models
 
@@ -33,8 +34,8 @@ Active catalog families (weakest to strongest):
 ## Quota & errors
 
 - **Detected patterns (`tools.json`):**
-  - Quota (`QUOTA`, exit `3`): `429`, `rate_limit_exceeded`, `insufficient_quota`, `quota`, `usage limit`, `too many requests`.
-  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`, `billing`.
+  - Quota (`QUOTA`, exit `3`): `429`, `rate_limit_exceeded`, `insufficient_quota`, `quota exceeded`, `rate limit exceeded`, `usage limit reached`, `too many requests`.
+  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`.
   - No access (`NO_ACCESS`, exit `4`): `403`, `model_not_found`, `does not exist or you do not have access`, `not available on your plan`, `not supported for your account`.
   - Login (`ERROR`, exit `1`): `401`, `invalid_api_key`, `not logged in`, `codex login`, `authentication required`, `unauthorized`.
 
