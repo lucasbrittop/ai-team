@@ -44,7 +44,7 @@ Want the full walkthrough, real-world lessons, and an end-to-end example? Read *
 ### Claude Code (recommended — tested as PO)
 
 ```text
-/plugin marketplace add lucasbrittop/po-ai-team
+/plugin marketplace add lucasbrittop/ai-team
 /plugin install po-ai-team@po-ai-team
 ```
 

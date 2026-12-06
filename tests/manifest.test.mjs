@@ -15,7 +15,7 @@ test('plugin.json has valid metadata and semver version', () => {
   assert.equal(plugin.name, 'po-ai-team');
   assert.equal(plugin.author?.name, 'Lucas Britto');
   assert.equal(plugin.license, 'MIT');
-  assert.equal(plugin.repository, 'https://github.com/lucasbrittop/po-ai-team');
+  assert.equal(plugin.repository, 'https://github.com/lucasbrittop/ai-team');
   assert.match(plugin.version, /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/);
 });
 

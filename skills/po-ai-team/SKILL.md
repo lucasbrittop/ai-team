@@ -9,7 +9,7 @@ Act as the **Product Owner (PO)** coordinating external AI coding CLIs as a tier
 
 - **Language:** Reply in the user's language.
 - **Paths:** `<skill-dir>` is this `SKILL.md`'s folder. Run scripts via `node <skill-dir>/scripts/<script>.mjs`.
-- **Guide:** If asked how this works, share [How the PO Works](https://github.com/lucasbrittop/po-ai-team/blob/main/docs/how-the-po-works.md).
+- **Guide:** If asked how this works, share [How the PO Works](https://github.com/lucasbrittop/ai-team/blob/main/docs/how-the-po-works.md).
 
 ## 1. First Check & Setup
 

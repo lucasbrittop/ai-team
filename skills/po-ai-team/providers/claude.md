@@ -53,7 +53,7 @@ Default `--stall-min 15` in `watch.mjs` fits most headless `claude -p` jobs. For
 **Tested as PO in v1.**
 
 - **Plugin install (recommended):**
-  - `/plugin marketplace add lucasbrittop/po-ai-team`
+  - `/plugin marketplace add lucasbrittop/ai-team`
   - `/plugin install po-ai-team@po-ai-team`
   - Run `/po-ai-team:setup` to detect tools and build `team.json`.
 - **Manual skill install:** Copy `skills/po-ai-team/` to `~/.claude/skills/po-ai-team/` (global) or `.claude/skills/po-ai-team/` (project).
