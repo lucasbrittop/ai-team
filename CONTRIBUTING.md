@@ -30,7 +30,7 @@ Verify flags and paths against the tool's **official documentation** (`source: "
   - `base`: string array containing both `"{model}"` and `"{prompt}"` placeholders
   - `autonomous`: flags used only when `autonomous_consent: true`
   - `safe`: flags for safer headless execution when consent is declined, or `null` if none exists
-- `quota_patterns`, `no_access_patterns`, `login_patterns`: case-insensitive substring lists
+- `quota_patterns`, `no_access_patterns`, `login_patterns`, `billing_patterns`: case-insensitive substring lists
 - `source`: `"cli"` or `"docs"`
 - `checked`: `"YYYY-MM-DD"`
 

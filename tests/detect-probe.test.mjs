@@ -85,6 +85,26 @@ test('probe maps ok -> available, noaccess -> unavailable, quota -> quota', asyn
   assert.equal(quotaRes.code, 0, quotaRes.output);
   const quotaJson = JSON.parse(quotaRes.output);
   assert.equal(quotaJson.status, 'quota');
+
+  const billingRes = await spawnTool(
+    process.execPath,
+    [probeCli, '--tool', 'fake', '--model', 'fake-a', '--path', fakeBin],
+    { env: baseEnv({ FAKE_MODE: 'billing' }) },
+  );
+  assert.equal(billingRes.code, 0, billingRes.output);
+  const billingJson = JSON.parse(billingRes.output);
+  assert.equal(billingJson.status, 'billing');
+  assert.match(billingJson.reason, /Credit balance is too low/i);
+
+  const loginRes = await spawnTool(
+    process.execPath,
+    [probeCli, '--tool', 'fake', '--model', 'fake-a', '--path', fakeBin],
+    { env: baseEnv({ FAKE_MODE: 'login' }) },
+  );
+  assert.equal(loginRes.code, 0, loginRes.output);
+  const loginJson = JSON.parse(loginRes.output);
+  assert.equal(loginJson.status, 'error');
+  assert.equal(loginJson.reason, 'needs_login');
 });
 
 test('fixture catalog is schema-valid', () => {

@@ -122,7 +122,7 @@ export function validateCatalog(cat) {
       }
     }
 
-    for (const patField of ['quota_patterns', 'no_access_patterns', 'login_patterns']) {
+    for (const patField of ['quota_patterns', 'no_access_patterns', 'login_patterns', 'billing_patterns']) {
       if (!isStringArray(t[patField])) {
         errors.push(`${label}: ${patField} must be string[]`);
       }

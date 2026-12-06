@@ -12,6 +12,7 @@ const EXIT_CODES = {
   STALLED: 2,
   QUOTA: 3,
   NO_ACCESS: 4,
+  BILLING: 9,
 };
 
 function sleep(ms) {
@@ -90,6 +91,8 @@ function mapClassificationToStatus(kind) {
       return 'QUOTA';
     case 'no_access':
       return 'NO_ACCESS';
+    case 'billing':
+      return 'BILLING';
     case 'needs_login':
     case 'error':
     default:

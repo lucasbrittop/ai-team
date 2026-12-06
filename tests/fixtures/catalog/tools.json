@@ -23,6 +23,13 @@
     "quota_patterns": ["429", "RESOURCE_EXHAUSTED", "quota"],
     "no_access_patterns": ["403", "PERMISSION_DENIED", "not available for your plan"],
     "login_patterns": ["401", "not logged in"],
+    "billing_patterns": [
+      "credit balance is too low",
+      "insufficient credit",
+      "payment required",
+      "402",
+      "billing"
+    ],
     "docs_url": "https://example.com/fake",
     "source": "cli",
     "checked": "2026-12-03"
@@ -51,6 +58,13 @@
     "quota_patterns": ["429", "RESOURCE_EXHAUSTED"],
     "no_access_patterns": ["403", "PERMISSION_DENIED"],
     "login_patterns": ["401", "not logged in"],
+    "billing_patterns": [
+      "credit balance is too low",
+      "insufficient credit",
+      "payment required",
+      "402",
+      "billing"
+    ],
     "docs_url": "https://example.com/fake-nosafe",
     "source": "docs",
     "checked": "2026-12-03"

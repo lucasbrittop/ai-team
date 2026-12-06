@@ -31,3 +31,21 @@ test('classifyOutput returns ok on exit 0 with no error patterns and error other
   assert.equal(classifyOutput(agy, 'boom', 1), 'error');
   assert.equal(classifyOutput(agy, 'boom', null), 'error');
 });
+
+test('classifyOutput detects billing errors with priority no_access > billing > quota > needs_login', () => {
+  const claude = tools.find((t) => t.id === 'claude');
+  assert.equal(classifyOutput(claude, 'Credit balance is too low', 1), 'billing');
+  assert.equal(classifyOutput(agy, 'HTTP 402 Payment Required', 1), 'billing');
+  assert.equal(classifyOutput(agy, 'Insufficient credit for request', 1), 'billing');
+  assert.equal(classifyOutput(agy, 'Check your billing settings', 1), 'billing');
+  // Priority: billing > quota > needs_login
+  assert.equal(
+    classifyOutput(agy, '429 quota exceeded — credit balance is too low (401)', 1),
+    'billing',
+  );
+  // Priority: no_access > billing
+  assert.equal(
+    classifyOutput(agy, '403 PERMISSION_DENIED billing issue', 1),
+    'no_access',
+  );
+});

@@ -54,6 +54,28 @@ function isQuotaExpired(teamModel, nowMs = Date.now()) {
   return !Number.isNaN(untilMs) && untilMs <= nowMs;
 }
 
+export function archivePreviousAttempt(jobDir) {
+  const triggerFiles = ['result.json', 'exit-code', 'meta.json'];
+  const hasPrevious = triggerFiles.some((name) => fs.existsSync(path.join(jobDir, name)));
+  if (!hasPrevious) return null;
+
+  let n = 1;
+  while (fs.existsSync(path.join(jobDir, `attempt-${n}`))) {
+    n += 1;
+  }
+  const attemptName = `attempt-${n}`;
+  const attemptDir = path.join(jobDir, attemptName);
+  fs.mkdirSync(attemptDir, { recursive: true });
+
+  for (const name of ['result.json', 'exit-code', 'meta.json', 'log.txt']) {
+    const src = path.join(jobDir, name);
+    if (fs.existsSync(src)) {
+      fs.renameSync(src, path.join(attemptDir, name));
+    }
+  }
+  return attemptName;
+}
+
 function main() {
   const flags = parseFlags(process.argv.slice(2));
   const toolId = flags.tool;
@@ -131,10 +153,16 @@ function main() {
   );
   const fullArgs = [...baseArgs, ...modeArgs];
 
-  fs.mkdirSync(jobDir, { recursive: true });
-  const logFile = path.join(jobDir, 'log.txt');
-  const metaFile = path.join(jobDir, 'meta.json');
-  const exitCodeFile = path.join(jobDir, 'exit-code');
+  const absJobDir = path.resolve(jobDir);
+  fs.mkdirSync(absJobDir, { recursive: true });
+  const archived = archivePreviousAttempt(absJobDir);
+  if (archived) {
+    process.stderr.write(`archived previous attempt to ${archived}\n`);
+  }
+
+  const logFile = path.join(absJobDir, 'log.txt');
+  const metaFile = path.join(absJobDir, 'meta.json');
+  const exitCodeFile = path.join(absJobDir, 'exit-code');
   try {
     fs.unlinkSync(exitCodeFile);
   } catch {
@@ -163,7 +191,7 @@ function main() {
   };
   fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2) + '\n', 'utf8');
 
-  process.stdout.write(String(pid) + '\n');
+  process.stdout.write(`pid=${pid}\njob=${absJobDir}\nlog=${logFile}\n`);
 }
 
 const isMain =

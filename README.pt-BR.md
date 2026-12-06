@@ -70,14 +70,15 @@ Copie a pasta `skills/po-ai-team/` deste repositório para a pasta de skills do 
 
 ## Primeiro uso
 
+**O setup é feito uma única vez por máquina.** O arquivo do seu time (`~/.po-ai-team/team.json`) é compartilhado por todos os projetos, chats e agentes — você não precisa repetir o setup em cada repositório (rode novamente só quando quiser atualizar).
+
 1. **Rode o setup:**
    - No Claude Code: `/po-ai-team:setup`
    - Em qualquer outro agente: diga `"configura meu time"` (ou `"configure my team"`).
 2. **O que o setup faz:**
-   - Procura CLIs instaladas no `PATH` e nos caminhos conhecidos de cada sistema operacional (por exemplo, `%LOCALAPPDATA%\agy\bin\agy.exe` no Windows, onde o `agy` não entra no `PATH`).
-   - Faz uma sondagem segura de uma variante padrão por família de modelo (`Reply with only the word OK`) para conferir que a CLI responde de verdade com aquele modelo, e depois deixa você marcar qualquer modelo que não está no seu plano.
-   - Pergunta só o que não dá para detectar: rótulo do plano, consentimento de modo autônomo por ferramenta e quais modelos dividem a cota do PO.
-   - Salva o organograma em `~/.po-ai-team/team.json` (editável à mão; basta re-rodar o setup quando quiser atualizar).
+   - Roda o `setup.mjs` para detectar CLIs instaladas no `PATH` e nos caminhos conhecidos de cada sistema operacional (por exemplo, `%LOCALAPPDATA%\agy\bin\agy.exe` no Windows, onde o `agy` não entra no `PATH`) e sonda em paralelo as famílias ativas de modelos em modo seguro (`Reply with only the word OK`).
+   - Pergunta só o que não dá para detectar: rótulo do plano, consentimento de modo autônomo por ferramenta, se o modelo do PO pode rodar sozinho e se algum modelo que respondeu não está no seu plano.
+   - Salva o organograma em `~/.po-ai-team/team.json` (compartilhado entre todos os projetos e agentes; editável à mão; basta re-rodar o setup quando quiser atualizar).
 3. **Comece uma sessão como PO:**
    - Diga `"você é o PO"`, `"be the PO"` ou `"usa o time"` e descreva a feature.
    - O PO escreve uma lista de requisitos para você aprovar, cria o brief em `.po-ai-team/jobs/<job>/brief.md`, despacha um modelo dev, vigia travamento e cota, confere os resultados reais, commita localmente e registra o log de passagem de bastão.

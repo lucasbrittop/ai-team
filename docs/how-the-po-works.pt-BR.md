@@ -89,6 +89,7 @@ Quando o `watch.mjs` termina, o PO reage direto ao código de saída:
 |---|---|---|
 | `FINISHED` | `0` | Confere `report.md`, final do log e roda os testes reais. |
 | `QUOTA` | `3` | Roda `team.mjs mark <tool:id> quota --reason "..." [--until <ISO>]`, chama `team.mjs next --tier <mesmo-nível>` (pega **mesmo nível primeiro** em outra ferramenta ou cota separada, só sobe nível se não houver parecido) e relança com `--continue`. |
+| `BILLING` | `9` | Marca `<tool:id>` como `billing` (`team.mjs mark <tool:id> billing --reason "..."`), avisa qual conta/cobrança conferir (por exemplo, créditos da API/Console vs. assinatura), escolhe o próximo via `team.mjs next` e relança com `--continue`. |
 | `NO_ACCESS` | `4` | Marca `<tool:id>` como `unavailable` na hora, escolhe o próximo via `team.mjs next` e relança com `--continue`. |
 | `STALLED` | `2` | O vigia matou a árvore de processos travada. O PO olha `git status`, roda testes e relança com `--continue`. |
 | `ERROR` | `1` | Saída com código diferente de zero ou erro de login. Olha o final do log; se pediu login, pede para você logar; senão inspeciona a árvore e relança com `--continue`. |

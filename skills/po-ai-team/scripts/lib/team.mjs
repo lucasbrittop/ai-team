@@ -4,7 +4,7 @@ import path from 'node:path';
 import { TIERS, tierIndex } from './catalog.mjs';
 
 export const TEAM_VERSION = 1;
-const VALID_STATUSES = new Set(['available', 'unavailable', 'quota']);
+const VALID_STATUSES = new Set(['available', 'unavailable', 'quota', 'billing', 'error']);
 
 export class TeamError extends Error {
   constructor(code, message) {
@@ -12,6 +12,11 @@ export class TeamError extends Error {
     this.name = 'TeamError';
     this.code = code;
   }
+}
+
+export function normalizeToolPath(rawPath) {
+  if (typeof rawPath !== 'string') return rawPath;
+  return rawPath.replace(/\\/g, '/');
 }
 
 export function teamPath() {
@@ -188,7 +193,9 @@ function isModelEligible(model, { excludeSet, allowPoQuota, nowMs }) {
   const key = `${model.tool}:${model.id}`;
   if (excludeSet.has(key)) return false;
   if (model.po_quota && !allowPoQuota) return false;
-  if (model.status === 'unavailable') return false;
+  if (model.status === 'unavailable' || model.status === 'billing' || model.status === 'error') {
+    return false;
+  }
   if (model.status === 'available') return true;
   if (model.status === 'quota') {
     if (typeof model.quota_until === 'string' && model.quota_until.length > 0) {

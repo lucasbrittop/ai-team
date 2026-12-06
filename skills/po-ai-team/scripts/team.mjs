@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { TIERS } from './lib/catalog.mjs';
 import {
   TeamError,
+  normalizeToolPath,
   teamPath,
   readTeam,
   writeTeam,
@@ -85,7 +86,7 @@ function main() {
     process.stderr.write(
       'Usage:\n' +
         '  team.mjs next --tier <junior|mid|senior|principal> [--exclude k1,k2] [--allow-po-quota]\n' +
-        '  team.mjs mark <tool:id> <available|unavailable|quota> [--reason text] [--until ISO]\n' +
+        '  team.mjs mark <tool:id> <available|unavailable|quota|billing|error> [--reason text] [--until ISO]\n' +
         '  team.mjs save --from <file.json>\n' +
         '  team.mjs show\n',
     );
@@ -128,7 +129,9 @@ function main() {
     if (cmd === 'mark') {
       const [key, status] = positionals;
       if (!key || !status) {
-        throw new Error('Usage: team.mjs mark <tool:id> <available|unavailable|quota> [--reason r] [--until ISO]');
+        throw new Error(
+          'Usage: team.mjs mark <tool:id> <available|unavailable|quota|billing|error> [--reason r] [--until ISO]',
+        );
       }
       const team = readTeam();
       const updated = markModel(team, key, {
@@ -168,7 +171,33 @@ function main() {
         );
         process.exit(5);
       }
-      writeTeam(data);
+
+      const normalizedTools = {};
+      const pathErrors = [];
+      for (const [toolId, cfg] of Object.entries(data.tools)) {
+        const rawPath = cfg?.path;
+        const normPath = typeof rawPath === 'string' ? normalizeToolPath(rawPath.trim()) : '';
+        let existsAsFile = false;
+        if (normPath.length > 0) {
+          try {
+            existsAsFile = fs.statSync(normPath).isFile();
+          } catch {
+            existsAsFile = false;
+          }
+        }
+        if (!existsAsFile) {
+          pathErrors.push(`tool ${toolId}: executable not found at ${normPath || String(rawPath ?? '')}`);
+        } else {
+          normalizedTools[toolId] = { ...cfg, path: normPath };
+        }
+      }
+      if (pathErrors.length > 0) {
+        process.stderr.write(pathErrors.join('\n') + '\n');
+        process.exit(5);
+      }
+
+      const toSave = { ...data, tools: normalizedTools };
+      writeTeam(toSave);
       process.stdout.write(`saved ${teamPath()}\n`);
       process.exit(0);
     }

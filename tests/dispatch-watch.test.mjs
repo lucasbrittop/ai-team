@@ -16,6 +16,22 @@ const fakeBin =
 const dispatchCli = path.resolve(__dirname, '..', 'skills', 'po-ai-team', 'scripts', 'dispatch.mjs');
 const watchCli = path.resolve(__dirname, '..', 'skills', 'po-ai-team', 'scripts', 'watch.mjs');
 
+function parseDispatchOutput(output) {
+  const lines = String(output ?? '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const pidLine = lines.find((l) => /^pid=\d+$/.test(l));
+  const jobLine = lines.find((l) => l.startsWith('job='));
+  const logLine = lines.find((l) => l.startsWith('log='));
+  return {
+    pid: pidLine ? Number.parseInt(pidLine.slice(4), 10) : Number.NaN,
+    job: jobLine ? jobLine.slice(4) : null,
+    log: logLine ? logLine.slice(4) : null,
+    lines,
+  };
+}
+
 function isPidAlive(pid) {
   if (!pid || typeof pid !== 'number') return false;
   try {
@@ -117,8 +133,11 @@ test('dispatch + watch completes slow job with FINISHED and exit 0', async () =>
       { env: sb.env({ FAKE_MODE: 'slow', FAKE_SECONDS: '3' }) },
     );
     assert.equal(dRes.code, 0, dRes.output);
-    const pid = Number.parseInt(dRes.output.trim(), 10);
+    const parsed = parseDispatchOutput(dRes.output);
+    const pid = parsed.pid;
     assert.ok(pid > 0, `expected positive pid, got ${dRes.output}`);
+    assert.equal(parsed.job, path.resolve(sb.jobDir));
+    assert.equal(parsed.log, path.resolve(sb.jobDir, 'log.txt'));
 
     const meta = JSON.parse(fs.readFileSync(path.join(sb.jobDir, 'meta.json'), 'utf8'));
     assert.equal(meta.tool, 'fake');
@@ -191,6 +210,30 @@ test('watch reports QUOTA (exit 3) and NO_ACCESS (exit 4)', async () => {
   }
 });
 
+test('watch reports BILLING (exit 9) on billing errors', async () => {
+  const sb = makeSandbox();
+  try {
+    const dRes = await spawnTool(
+      process.execPath,
+      [dispatchCli, '--tool', 'fake', '--model', 'fake-a', '--brief', sb.briefPath, '--job', sb.jobDir],
+      { env: sb.env({ FAKE_MODE: 'billing' }) },
+    );
+    assert.equal(dRes.code, 0, dRes.output);
+
+    const wRes = await spawnTool(
+      process.execPath,
+      [watchCli, '--job', sb.jobDir, '--stall-min', '5', '--poll-sec', '1'],
+      { env: sb.env() },
+    );
+    assert.equal(wRes.code, 9, wRes.output);
+    assert.equal(wRes.output.split(/\r?\n/)[0].trim(), 'BILLING');
+    const result = JSON.parse(fs.readFileSync(path.join(sb.jobDir, 'result.json'), 'utf8'));
+    assert.equal(result.status, 'BILLING');
+  } finally {
+    sb.cleanup();
+  }
+});
+
 test('watch detects STALLED (exit 2) on hanging job and kills its pid', async () => {
   const sb = makeSandbox();
   try {
@@ -200,7 +243,8 @@ test('watch detects STALLED (exit 2) on hanging job and kills its pid', async ()
       { env: sb.env({ FAKE_MODE: 'hang' }) },
     );
     assert.equal(dRes.code, 0, dRes.output);
-    const pid = Number.parseInt(dRes.output.trim(), 10);
+    const { pid } = parseDispatchOutput(dRes.output);
+    assert.ok(pid > 0, `expected positive pid, got ${dRes.output}`);
 
     const wRes = await spawnTool(
       process.execPath,
@@ -229,7 +273,8 @@ test('watch respects --busy-file and only stalls after busy-file is removed', as
       { env: sb.env({ FAKE_MODE: 'hang' }) },
     );
     assert.equal(dRes.code, 0, dRes.output);
-    const pid = Number.parseInt(dRes.output.trim(), 10);
+    const { pid } = parseDispatchOutput(dRes.output);
+    assert.ok(pid > 0, `expected positive pid, got ${dRes.output}`);
 
     const start = Date.now();
     const removeTimer = setTimeout(() => {
@@ -479,6 +524,82 @@ test('dispatch exits 8 when model is unavailable, in active quota, or absent fro
       { env: sb.env({ FAKE_MODE: 'ok' }) },
     );
     assert.equal(expired.code, 0, expired.output);
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test('second dispatch in same job dir archives previous attempt to attempt-1 and keeps new prompt', async () => {
+  const sb = makeSandbox();
+  const brief2 = path.join(sb.root, 'brief-2.md');
+  fs.writeFileSync(brief2, '# Second brief\n', 'utf8');
+  try {
+    const d1 = await spawnTool(
+      process.execPath,
+      [dispatchCli, '--tool', 'fake', '--model', 'fake-a', '--brief', sb.briefPath, '--job', sb.jobDir],
+      { env: sb.env({ FAKE_MODE: 'ok' }) },
+    );
+    assert.equal(d1.code, 0, d1.output);
+    const p1 = parseDispatchOutput(d1.output);
+    assert.ok(p1.pid > 0, d1.output);
+    assert.equal(p1.job, path.resolve(sb.jobDir));
+    assert.equal(p1.log, path.resolve(sb.jobDir, 'log.txt'));
+
+    const w1 = await spawnTool(
+      process.execPath,
+      [watchCli, '--job', sb.jobDir, '--stall-min', '5', '--poll-sec', '1'],
+      { env: sb.env() },
+    );
+    assert.equal(w1.code, 0, w1.output);
+
+    const d2 = await spawnTool(
+      process.execPath,
+      [dispatchCli, '--tool', 'fake', '--model', 'fake-a', '--brief', brief2, '--job', sb.jobDir, '--continue'],
+      { env: sb.env({ FAKE_MODE: 'ok' }) },
+    );
+    assert.equal(d2.code, 0, d2.output);
+    assert.match(d2.output, /archived previous attempt to attempt-1/);
+    const p2 = parseDispatchOutput(d2.output);
+    assert.ok(p2.pid > 0, d2.output);
+    assert.equal(p2.job, path.resolve(sb.jobDir));
+    assert.equal(p2.log, path.resolve(sb.jobDir, 'log.txt'));
+
+    const attempt1Dir = path.join(sb.jobDir, 'attempt-1');
+    assert.ok(fs.existsSync(path.join(attempt1Dir, 'meta.json')));
+    assert.ok(fs.existsSync(path.join(attempt1Dir, 'result.json')));
+    assert.ok(fs.existsSync(path.join(attempt1Dir, 'exit-code')));
+    assert.ok(fs.existsSync(path.join(attempt1Dir, 'log.txt')));
+
+    const oldMeta = JSON.parse(fs.readFileSync(path.join(attempt1Dir, 'meta.json'), 'utf8'));
+    assert.equal(oldMeta.brief, sb.briefPath);
+
+    const newMeta = JSON.parse(fs.readFileSync(path.join(sb.jobDir, 'meta.json'), 'utf8'));
+    assert.equal(newMeta.brief, brief2);
+    assert.match(newMeta.prompt, /brief-2\.md/);
+    assert.match(newMeta.prompt, /Continue from the current working tree/);
+
+    const w2 = await spawnTool(
+      process.execPath,
+      [watchCli, '--job', sb.jobDir, '--stall-min', '5', '--poll-sec', '1'],
+      { env: sb.env() },
+    );
+    assert.equal(w2.code, 0, w2.output);
+
+    const d3 = await spawnTool(
+      process.execPath,
+      [dispatchCli, '--tool', 'fake', '--model', 'fake-a', '--brief', brief2, '--job', sb.jobDir],
+      { env: sb.env({ FAKE_MODE: 'ok' }) },
+    );
+    assert.equal(d3.code, 0, d3.output);
+    assert.match(d3.output, /archived previous attempt to attempt-2/);
+    assert.ok(fs.existsSync(path.join(sb.jobDir, 'attempt-2', 'meta.json')));
+
+    const w3 = await spawnTool(
+      process.execPath,
+      [watchCli, '--job', sb.jobDir, '--stall-min', '5', '--poll-sec', '1'],
+      { env: sb.env() },
+    );
+    assert.equal(w3.code, 0, w3.output);
   } finally {
     sb.cleanup();
   }

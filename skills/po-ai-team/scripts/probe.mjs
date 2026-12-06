@@ -27,8 +27,15 @@ function extractReason(output, fallback) {
   return line.length > 200 ? line.slice(0, 200) : line;
 }
 
-export async function probeModel({ toolId, model, exePath, timeoutSec = 120, env = process.env }) {
-  const { tools } = loadCatalog();
+export async function probeModel({
+  toolId,
+  model,
+  exePath,
+  timeoutSec = 120,
+  env = process.env,
+  catalogDir,
+}) {
+  const { tools } = loadCatalog(catalogDir);
   const tool = tools.find((t) => t.id === toolId);
   if (!tool) {
     throw new Error(`Unknown tool "${toolId}"`);
@@ -73,6 +80,14 @@ export async function probeModel({ toolId, model, exePath, timeoutSec = 120, env
         model,
         status: 'unavailable',
         reason: extractReason(res.output, 'no_access'),
+        checked,
+      };
+    case 'billing':
+      return {
+        tool: toolId,
+        model,
+        status: 'billing',
+        reason: extractReason(res.output, 'billing'),
         checked,
       };
     case 'quota':

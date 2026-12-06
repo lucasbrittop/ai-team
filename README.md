@@ -70,14 +70,15 @@ Copy the `skills/po-ai-team/` folder from this repository into your agent's skil
 
 ## First use
 
+**Setup is one-time per machine.** Your team file (`~/.po-ai-team/team.json`) is shared by every project, chat, and agent — you never need to repeat setup per repository (re-run only when you want to refresh).
+
 1. **Run setup:**
    - In Claude Code: `/po-ai-team:setup`
    - In any other agent: say `"configure my team"` (or `"configura meu time"`).
 2. **What setup does:**
-   - Detects installed CLIs in `PATH` and OS-specific install locations (for example, `%LOCALAPPDATA%\agy\bin\agy.exe` on Windows, where `agy` is not added to `PATH`).
-   - Probes one default variant per model family in safe mode (`Reply with only the word OK`) to check the CLI really answers with that model, then lets you mark any model that is not in your plan.
-   - Asks only what cannot be detected: your plan labels, per-tool autonomous-mode consent, and which models share the PO's quota.
-   - Saves your org chart to `~/.po-ai-team/team.json` (editable by hand; re-run setup anytime to refresh).
+   - Runs `setup.mjs` to detect installed CLIs in `PATH` and OS-specific install locations (for example, `%LOCALAPPDATA%\agy\bin\agy.exe` on Windows, where `agy` is not added to `PATH`) and probes active model families in parallel in safe mode (`Reply with only the word OK`).
+   - Asks only what cannot be detected: your plan labels, per-tool autonomous-mode consent, whether the PO model may run autonomously, and whether any answered model is not in your plan.
+   - Saves your org chart to `~/.po-ai-team/team.json` (shared across every project and agent; editable by hand; re-run setup anytime to refresh).
 3. **Start a PO session:**
    - Say `"be the PO"`, `"você é o PO"`, or `"use the team"` and describe the feature you want built.
    - The PO writes a requirements doc for your approval, creates a brief in `.po-ai-team/jobs/<job>/brief.md`, dispatches a dev model, watches for stalls or quota limits, verifies real outputs, commits locally, and logs the handoff.

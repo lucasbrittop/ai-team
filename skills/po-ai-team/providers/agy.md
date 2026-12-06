@@ -43,6 +43,7 @@ Removed models (`gemini-4-argon`, `gemini-4-flash`) were replaced by Neon and Hy
 - **Orchestrator quota warning:** Orchestrators run an entire phase in one job and can burn through weekly quota mid-job. Test them on a small phase first before committing a large feature.
 - **Detected patterns (`tools.json`):**
   - Quota (`QUOTA`, exit `3`): `429`, `RESOURCE_EXHAUSTED`, `quota`, `rate limit`, `too many requests`, `exhausted`.
+  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`, `billing`.
   - No access (`NO_ACCESS`, exit `4`): `403`, `PERMISSION_DENIED`, `not available for your plan`, `model not found`, `does not have access`, `not allowed`, `upgrade your plan`.
   - Login (`ERROR`, exit `1`): `401`, `UNAUTHENTICATED`, `not logged in`, `please login`, `agy login`, `authentication required`.
 

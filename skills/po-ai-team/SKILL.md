@@ -14,6 +14,7 @@ Act as the **Product Owner (PO)** coordinating external AI coding CLIs as a tier
 ## 1. First Check & Setup
 
 Run `node <skill-dir>/scripts/team.mjs show`.
+- If it succeeds, **do not run setup again** unless the user explicitly asks (`~/.po-ai-team/team.json` is global and shared by every project, chat, and agent). If `updated` is older than 30 days, offer (do not force) a quick refresh with `setup.mjs`.
 - If it exits `5` (`team.json` missing, corrupt, or old version), or if the user asks to configure/update their team, follow `<skill-dir>/setup.md`.
 - Read `<skill-dir>/providers/<tool>.md` **only** for tools present in `team.json`.
 
@@ -40,9 +41,9 @@ Pick the cheapest tier that fits:
 
 Follow this loop for every feature or job:
 
-1. **Requirements list:** Write a concise requirements doc in the project's `docs/` with exact values and `Status: approved` confirmed by the human before code. If the human delegates approval, mark `Status: approved by PO under delegation — please review`.
+1. **Requirements list:** Write a concise requirements doc in the project's `docs/` with exact values and `Status: approved` confirmed by the human before code. If the human delegates approval, mark `Status: approved by PO under delegation — please review`. If a **requirement is added mid-job**, append it to the requirements doc (approved by the user) and dispatch it as a separate job after the current one finishes (or in parallel only if its files are disjoint).
 2. **Baseline before change:** When a job requires "X must not change" (e.g., visual layout or output during a refactor), capture a measurable baseline first (screenshots, computed styles, command output) so you can compare after.
-3. **Brief:** Create a brief in a gitignored scratch folder (e.g., `.po-ai-team/jobs/<job>/brief.md`) pointing to the requirements doc instead of repeating it. Every brief must include:
+3. **Brief:** Create a brief in any git-ignored folder (`.po-ai-team/jobs/<job>/brief.md` by default) pointing to the requirements doc instead of repeating it. Every brief must include:
    - Exact facts/data the PO gathered (the dev must not guess).
    - **Golden rule:** what must stay identical and how you will verify it.
    - **Forbidden zones:** config folders, dependencies, the port/server the PO uses, and git commit/push/merge.
@@ -60,12 +61,14 @@ Follow this loop for every feature or job:
    - Use `variant` from `team.mjs next` for `--model`, and `<tool:id>` for `team.mjs mark` / `--exclude`.
    - Run `watch.mjs` in the background if your agent supports it; otherwise run `watch.mjs` in the foreground and wait.
    - Check the tool's provider manual for stall settings (e.g., `agy` buffers logs until near the end → use `--stall-min 30` for long jobs).
+   - `dispatch.mjs` prints `pid=`, `job=`, `log=` and archives any previous attempt in the same `--job` folder to `attempt-N/`.
    - `dispatch.mjs` exits `7` if the tool has no safe mode and `autonomous_consent` is false — do not bypass it; pick another tool or ask the user to update consent in setup.
-   - `dispatch.mjs` exits `8` if the model is absent from `team.json`, marked `unavailable`, or in active `quota` — pick an available model with `team.mjs next`.
+   - `dispatch.mjs` exits `8` if the model is absent from `team.json` or not available (`unavailable`, active `quota`, `billing`, or `error`) — pick an available model with `team.mjs next`.
 5. **Verify:**
    - Read `<job>/report.md` and the tail of `<job>/log.txt` (printed by `watch.mjs`).
    - Stop PO-owned dev servers before running builds so processes do not clash on ports or locks.
    - Run the project's tests, build, and smoke checks yourself. Never accept "all green" in a report without running them.
+   - **UI input testing:** Browser automation may insert text without firing real key events; test keyboard behavior (shortcuts, Enter/Escape, key-driven validation) with real key presses.
    - **Never chain build and commit through a pipe** (e.g., `build | grep && commit` hides build failures). Check each step's exit code separately.
    - Compare against any baseline from step 2. If the project deploys, verify the live route/file after deploy instead of trusting a push.
 6. **Commit:** Commit verified changes locally. Never push or merge unless the human asks.
@@ -92,6 +95,7 @@ Handle `watch.mjs` exit codes as follows:
 |---|---|---|
 | `FINISHED` | `0` | Verify `report.md`, log tail, and real tests. |
 | `QUOTA` | `3` | Run `node <skill-dir>/scripts/team.mjs mark <tool:id> quota --reason "<msg>" [--until <ISO>]`. Pick next via `node <skill-dir>/scripts/team.mjs next --tier <same-tier>` (same tier first, then steps up). Re-dispatch with `--continue`. |
+| `BILLING` | `9` | Run `node <skill-dir>/scripts/team.mjs mark <tool:id> billing --reason "<msg>"`. Tell the user which tool's account/billing to check (see `providers/<tool>.md`), pick next via `team.mjs next`, and re-dispatch with `--continue`. |
 | `NO_ACCESS` | `4` | Run `node <skill-dir>/scripts/team.mjs mark <tool:id> unavailable --reason "<msg>"`. Pick next via `team.mjs next` and re-dispatch with `--continue`. |
 | `STALLED` | `2` | Watcher killed the hung process tree. Check `git status`, run tests, then re-dispatch with `--continue` (pass `--exclude <tool:id>` if switching models). |
 | `ERROR` | `1` | Non-zero exit or login error. Inspect the log tail; if login is required, ask the user to log in; otherwise inspect the working tree and re-dispatch with `--continue`. |

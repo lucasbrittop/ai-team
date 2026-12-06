@@ -180,7 +180,7 @@ function firstCleanLine(output) {
   return lines[0] ?? null;
 }
 
-async function inspectTool(tool, exePath, env) {
+export async function inspectTool(tool, exePath, env = process.env) {
   let version = null;
   if (Array.isArray(tool.version_args) && tool.version_args.length > 0) {
     const vRes = await spawnTool(exePath, tool.version_args, {
@@ -214,9 +214,12 @@ async function inspectTool(tool, exePath, env) {
 export async function detectTools(opts = {}) {
   const env = opts.env ?? process.env;
   const { tools } = loadCatalog(opts.catalogDir);
+  const onlySet =
+    Array.isArray(opts.only) && opts.only.length > 0 ? new Set(opts.only) : null;
 
   const found = [];
   for (const tool of tools) {
+    if (onlySet && !onlySet.has(tool.id)) continue;
     const exePath = findToolBinary(tool, { env });
     if (exePath) {
       found.push({ tool, exePath });

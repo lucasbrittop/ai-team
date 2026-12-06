@@ -89,6 +89,7 @@ When `watch.mjs` exits, the PO reacts mechanically to its status code:
 |---|---|---|
 | `FINISHED` | `0` | Inspects `report.md`, log tail, and runs real tests. |
 | `QUOTA` | `3` | Runs `team.mjs mark <tool:id> quota --reason "..." [--until <ISO>]`, calls `team.mjs next --tier <same-tier>` (picks **same tier first** on another tool or separate quota pool, stepping up only if none left), and re-dispatches with `--continue`. |
+| `BILLING` | `9` | Marks `<tool:id>` `billing` (`team.mjs mark <tool:id> billing --reason "..."`), tells you which tool's account/billing to check (e.g., API/Console credits vs. subscription), picks next via `team.mjs next`, and re-dispatches with `--continue`. |
 | `NO_ACCESS` | `4` | Marks `<tool:id>` `unavailable` immediately, picks next via `team.mjs next`, and re-dispatches with `--continue`. |
 | `STALLED` | `2` | `watch.mjs` killed the hung process tree. PO checks `git status`, runs tests, and re-dispatches with `--continue`. |
 | `ERROR` | `1` | Non-zero exit or login error. Reads the log tail; asks you to log in if auth expired, otherwise inspects the working tree and re-dispatches with `--continue`. |

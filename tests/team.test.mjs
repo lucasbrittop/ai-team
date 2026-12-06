@@ -129,6 +129,29 @@ test('nextModel never returns unavailable models', () => {
   assert.equal(pick, null);
 });
 
+test('nextModel skips billing and error models and validateTeam accepts them', () => {
+  const team = baseTeam([
+    m({ tool: 'claude', id: 'sonnet', variant: 'claude-sonnet-5-5', tier: 'mid', status: 'billing', reason: 'Credit balance is too low' }),
+    m({ tool: 'agy', id: 'broken', variant: 'broken-v1', tier: 'mid', status: 'error', reason: 'timeout' }),
+    m({ tool: 'codex', id: 'terra', variant: 'terra', tier: 'mid', status: 'available' }),
+  ]);
+  assert.deepEqual(validateTeam(team), []);
+  const pick = nextModel(team, { tier: 'mid', now: NOW });
+  assert.ok(pick);
+  assert.equal(`${pick.tool}:${pick.id}`, 'codex:terra');
+
+  const onlyBillingAndError = baseTeam([
+    m({ tool: 'claude', id: 'sonnet', variant: 'claude-sonnet-5-5', tier: 'mid', status: 'billing', reason: 'Credit balance is too low' }),
+    m({ tool: 'agy', id: 'broken', variant: 'broken-v1', tier: 'mid', status: 'error', reason: 'needs_login' }),
+  ]);
+  assert.equal(nextModel(onlyBillingAndError, { tier: 'mid', now: NOW }), null);
+
+  const markedBilling = markModel(team, 'codex:terra', { status: 'billing', reason: '402' });
+  assert.equal(markedBilling.models[2].status, 'billing');
+  const markedError = markModel(team, 'codex:terra', { status: 'error', reason: 'timeout' });
+  assert.equal(markedError.models[2].status, 'error');
+});
+
 test('nextModel excludes po_quota by default and includes when allowPoQuota is true', () => {
   const team = baseTeam([
     m({ tool: 'claude', id: 'opus', variant: 'claude-opus-5-5', tier: 'principal', status: 'available', po_quota: true }),
@@ -277,16 +300,81 @@ test('validateTeam returns [] for valid team and reports schema violations', () 
 
 test('CLI team.mjs save --from validates and writes team.json', withTempHome(async (tmp) => {
   const env = { ...process.env, PO_AI_TEAM_HOME: tmp };
+  const binDir = path.join(tmp, 'bin');
+  fs.mkdirSync(binDir, { recursive: true });
+  const agyExe = path.join(binDir, 'agy.exe');
+  const codexCmd = path.join(binDir, 'codex.cmd');
+  const claudeExe = path.join(binDir, 'claude.exe');
+  fs.writeFileSync(agyExe, '', 'utf8');
+  fs.writeFileSync(codexCmd, '', 'utf8');
+  fs.writeFileSync(claudeExe, '', 'utf8');
+
   const draftPath = path.join(tmp, 'draft.json');
   const team = baseTeam([
     m({ tool: 'agy', id: 'neon', variant: 'neon-high', tier: 'mid', status: 'available', po_quota: false }),
   ]);
+  team.tools.agy.path = agyExe.replace(/\\/g, '/');
+  team.tools.codex.path = codexCmd.replace(/\\/g, '/');
+  team.tools.claude.path = claudeExe.replace(/\\/g, '/');
   fs.writeFileSync(draftPath, JSON.stringify(team, null, 2), 'utf8');
 
   const res = await spawnTool(process.execPath, [teamCli, 'save', '--from', draftPath], { env });
   assert.equal(res.code, 0, res.output);
   assert.equal(res.output.trim(), `saved ${path.join(tmp, 'team.json')}`);
   assert.deepEqual(readTeam(), team);
+}));
+
+test('CLI team.mjs save --from normalizes backslash tool paths to forward slashes', withTempHome(async (tmp) => {
+  const env = { ...process.env, PO_AI_TEAM_HOME: tmp };
+  const binDir = path.join(tmp, 'bin');
+  fs.mkdirSync(binDir, { recursive: true });
+  const agyExe = path.join(binDir, 'agy.exe');
+  const codexCmd = path.join(binDir, 'codex.cmd');
+  const claudeExe = path.join(binDir, 'claude.exe');
+  fs.writeFileSync(agyExe, '', 'utf8');
+  fs.writeFileSync(codexCmd, '', 'utf8');
+  fs.writeFileSync(claudeExe, '', 'utf8');
+
+  const draftPath = path.join(tmp, 'draft-slashes.json');
+  const team = baseTeam([
+    m({ tool: 'agy', id: 'neon', variant: 'neon-high', tier: 'mid', status: 'available', po_quota: false }),
+  ]);
+  team.tools.agy.path = agyExe.replace(/\//g, '\\');
+  team.tools.codex.path = codexCmd.replace(/\\/g, '/');
+  team.tools.claude.path = claudeExe.replace(/\//g, '\\');
+  fs.writeFileSync(draftPath, JSON.stringify(team, null, 2), 'utf8');
+
+  const res = await spawnTool(process.execPath, [teamCli, 'save', '--from', draftPath], { env });
+  assert.equal(res.code, 0, res.output);
+  const saved = readTeam();
+  assert.equal(saved.tools.agy.path, agyExe.replace(/\\/g, '/'));
+  assert.equal(saved.tools.codex.path, codexCmd.replace(/\\/g, '/'));
+  assert.equal(saved.tools.claude.path, claudeExe.replace(/\\/g, '/'));
+  assert.ok(!saved.tools.agy.path.includes('\\'));
+  assert.ok(!saved.tools.claude.path.includes('\\'));
+}));
+
+test('CLI team.mjs save --from exits 5 and writes nothing when a tool path does not exist', withTempHome(async (tmp) => {
+  const env = { ...process.env, PO_AI_TEAM_HOME: tmp };
+  const missingPath = path.join(tmp, 'does-not-exist', 'agy.exe');
+  const draftPath = path.join(tmp, 'missing-path.json');
+  const team = baseTeam([
+    m({ tool: 'agy', id: 'neon', variant: 'neon-high', tier: 'mid', status: 'available', po_quota: false }),
+  ]);
+  team.tools = {
+    agy: {
+      path: missingPath,
+      version: '1.0.0',
+      plan: 'pro',
+      autonomous_consent: true,
+    },
+  };
+  fs.writeFileSync(draftPath, JSON.stringify(team, null, 2), 'utf8');
+
+  const res = await spawnTool(process.execPath, [teamCli, 'save', '--from', draftPath], { env });
+  assert.equal(res.code, 5, res.output);
+  assert.match(res.output, /tool agy: executable not found at /);
+  assert.equal(fs.existsSync(path.join(tmp, 'team.json')), false);
 }));
 
 test('CLI team.mjs save --from exits 5 and leaves file unchanged on bad tier or invalid JSON', withTempHome(async (tmp) => {

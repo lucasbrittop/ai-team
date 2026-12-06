@@ -33,6 +33,7 @@ Active catalog families (weakest to strongest):
 
 - **Detected patterns (`tools.json`):**
   - Quota (`QUOTA`, exit `3`): `429`, `rate limit`, `usage limit`, `quota`, `too many requests`, `fast requests`.
+  - Billing (`BILLING`, exit `9`): `credit balance is too low`, `insufficient credit`, `payment required`, `402`, `billing`.
   - No access (`NO_ACCESS`, exit `4`): `403`, `model not available`, `upgrade your plan`, `not enabled`, `permission denied`.
   - Login (`ERROR`, exit `1`): `401`, `not logged in`, `agent login`, `authentication required`, `unauthorized`.
 

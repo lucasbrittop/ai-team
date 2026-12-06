@@ -45,6 +45,13 @@
       "agy login",
       "authentication required"
     ],
+    "billing_patterns": [
+      "credit balance is too low",
+      "insufficient credit",
+      "payment required",
+      "402",
+      "billing"
+    ],
     "docs_url": "https://antigravity.google/docs/cli",
     "source": "cli",
     "checked": "2026-12-03"
@@ -92,6 +99,13 @@
       "codex login",
       "authentication required",
       "unauthorized"
+    ],
+    "billing_patterns": [
+      "credit balance is too low",
+      "insufficient credit",
+      "payment required",
+      "402",
+      "billing"
     ],
     "docs_url": "https://developers.openai.com/codex/cli/",
     "source": "docs",
@@ -141,6 +155,13 @@
       "invalid api key",
       "authentication required"
     ],
+    "billing_patterns": [
+      "credit balance is too low",
+      "insufficient credit",
+      "payment required",
+      "402",
+      "billing"
+    ],
     "docs_url": "https://docs.x.ai/docs/cli",
     "source": "docs",
     "checked": "2026-12-03"
@@ -189,6 +210,13 @@
       "gh auth",
       "unauthorized",
       "sign in"
+    ],
+    "billing_patterns": [
+      "credit balance is too low",
+      "insufficient credit",
+      "payment required",
+      "402",
+      "billing"
     ],
     "docs_url": "https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-copilot-cli",
     "source": "docs",
@@ -240,6 +268,13 @@
       "claude login",
       "invalid api key"
     ],
+    "billing_patterns": [
+      "credit balance is too low",
+      "insufficient credit",
+      "payment required",
+      "402",
+      "billing"
+    ],
     "docs_url": "https://docs.anthropic.com/en/docs/claude-code/cli-reference",
     "source": "docs",
     "checked": "2026-12-03"
@@ -286,6 +321,13 @@
       "not logged in",
       "authentication required",
       "invalid api key"
+    ],
+    "billing_patterns": [
+      "credit balance is too low",
+      "insufficient credit",
+      "payment required",
+      "402",
+      "billing"
     ],
     "docs_url": "https://github.com/QwenLM/qwen-code",
     "source": "docs",
@@ -334,6 +376,13 @@
       "authentication required",
       "unauthorized"
     ],
+    "billing_patterns": [
+      "credit balance is too low",
+      "insufficient credit",
+      "payment required",
+      "402",
+      "billing"
+    ],
     "docs_url": "https://docs.cursor.com/cli/overview",
     "source": "docs",
     "checked": "2026-12-03"
@@ -380,6 +429,13 @@
       "opencode auth login",
       "api key",
       "not authenticated"
+    ],
+    "billing_patterns": [
+      "credit balance is too low",
+      "insufficient credit",
+      "payment required",
+      "402",
+      "billing"
     ],
     "docs_url": "https://opencode.ai/docs/cli/",
     "source": "docs",
