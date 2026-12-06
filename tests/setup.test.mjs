@@ -78,6 +78,7 @@ test('setup.mjs runs parallel probes, skips deprecated/removed, orders by tier+r
     assert.equal(draft.version, 1);
     assert.equal(draft.po.tool, 'fake');
     assert.equal(draft.allow_po_model_autonomous, false);
+    assert.equal(draft.cleanup, 'ask');
 
     // Tool entries: autonomous_consent=false, plan=null, normalized forward slashes
     assert.ok(draft.tools.fake);
@@ -208,8 +209,10 @@ test('setup.mjs normalizes Windows-style backslash paths in draft output', async
 test('setup.mjs probes run concurrently rather than strictly sequentially', async () => {
   const tmp = makeTempDir();
   const outPath = path.join(tmp, 'parallel-draft.json');
+  const timingLog = path.join(tmp, 'timing.jsonl');
+  const barrierDir = path.join(tmp, 'barrier');
+  fs.mkdirSync(barrierDir, { recursive: true });
   try {
-    const start = Date.now();
     const res = await spawnTool(
       process.execPath,
       [setupCli, '--po-tool', 'claude', '--out', outPath, '--concurrency', '3'],
@@ -220,18 +223,38 @@ test('setup.mjs probes run concurrently rather than strictly sequentially', asyn
           FAKE_TOOL_BIN: fakeBin,
           FAKE_NOSAFE_BIN: fakeBin,
           FAKE_MODE: 'ok',
-          FAKE_DELAY_MS: '500',
+          FAKE_DELAY_MS: '150',
+          FAKE_BARRIER_DIR: barrierDir,
+          FAKE_BARRIER_COUNT: '2',
+          FAKE_BARRIER_TIMEOUT_MS: '8000',
+          FAKE_TIMING_LOG: timingLog,
         }),
       },
     );
-    const elapsed = Date.now() - start;
     assert.equal(res.code, 0, res.output);
-    // 3 probes x 500ms sequentially would be >= 1500ms (+ process startup);
-    // verify the draft has all 3 models and ran with concurrency.
     const draft = JSON.parse(fs.readFileSync(outPath, 'utf8'));
     assert.equal(draft.models.length, 3);
     assert.ok(draft.models.every((m) => m.status === 'available'));
-    assert.ok(elapsed < 4000, `expected parallel probes to complete promptly, took ${elapsed}ms`);
+
+    const entries = fs
+      .readFileSync(timingLog, 'utf8')
+      .trim()
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+    assert.equal(entries.length, 3);
+    let overlappingPairs = 0;
+    for (let i = 0; i < entries.length; i++) {
+      for (let j = i + 1; j < entries.length; j++) {
+        if (entries[i].start < entries[j].end && entries[j].start < entries[i].end) {
+          overlappingPairs++;
+        }
+      }
+    }
+    assert.ok(
+      overlappingPairs >= 1,
+      `expected at least two probe intervals to overlap, got: ${JSON.stringify(entries)}`,
+    );
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

@@ -10,6 +10,19 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const fakeMjs = path.join(__dirname, 'fixtures', 'fake-tool.mjs');
 const fakeCmd = path.join(__dirname, 'fixtures', 'fake-tool.cmd');
 
+async function waitForPidExit(pid, timeoutMs = 10_000) {
+  if (!pid || typeof pid !== 'number') return;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0);
+    } catch (err) {
+      if (err?.code !== 'EPERM') return;
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 test('spawnTool preserves args with spaces and quotes', async () => {
   const res = await spawnTool(process.execPath, [fakeMjs, 'a b', 'say "hi"'], {
     env: { ...process.env, FAKE_MODE: 'echoargs' },
@@ -88,17 +101,18 @@ test('fake-tool.mjs supports models subcommand and fake modes', async () => {
 test('spawnToolDetached launches process and writes output to logFile', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'po-ai-team-spawn-'));
   const logFile = path.join(tmpDir, 'out.log');
+  let pid = null;
   try {
-    const { pid } = spawnToolDetached(process.execPath, [fakeMjs], {
-      cwd: tmpDir,
+    ({ pid } = spawnToolDetached(process.execPath, [fakeMjs], {
+      cwd: os.tmpdir(),
       logFile,
       env: { ...process.env, FAKE_MODE: 'ok' },
-    });
+    }));
     assert.equal(typeof pid, 'number');
     assert.ok(pid > 0);
 
     // Wait briefly for the detached short-lived process to flush output
-    const deadline = Date.now() + 5000;
+    const deadline = Date.now() + 10_000;
     let content = '';
     while (Date.now() < deadline) {
       if (fs.existsSync(logFile)) {
@@ -109,6 +123,7 @@ test('spawnToolDetached launches process and writes output to logFile', async ()
     }
     assert.match(content, /OK/);
   } finally {
+    await waitForPidExit(pid, 10_000);
     fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
@@ -119,16 +134,17 @@ test(
   async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'po-ai-team-spawn-cmd-'));
     const logFile = path.join(tmpDir, 'out.log');
+    let pid = null;
     try {
-      const { pid } = spawnToolDetached(fakeCmd, ['-p', 'hello world'], {
-        cwd: tmpDir,
+      ({ pid } = spawnToolDetached(fakeCmd, ['-p', 'hello world'], {
+        cwd: os.tmpdir(),
         logFile,
         env: { ...process.env, FAKE_MODE: 'ok' },
-      });
+      }));
       assert.equal(typeof pid, 'number');
       assert.ok(pid > 0);
 
-      const deadline = Date.now() + 5000;
+      const deadline = Date.now() + 10_000;
       let content = '';
       while (Date.now() < deadline) {
         if (fs.existsSync(logFile)) {
@@ -139,6 +155,7 @@ test(
       }
       assert.match(content, /OK/);
     } finally {
+      await waitForPidExit(pid, 10_000);
       fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   },
@@ -148,17 +165,18 @@ test('spawnToolDetached records child exit code to exitCodeFile', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'po-ai-team-spawn-exit-'));
   const logFile = path.join(tmpDir, 'out.log');
   const exitCodeFile = path.join(tmpDir, 'exit-code');
+  let pid = null;
   try {
-    const { pid } = spawnToolDetached(process.execPath, [fakeMjs], {
-      cwd: tmpDir,
+    ({ pid } = spawnToolDetached(process.execPath, [fakeMjs], {
+      cwd: os.tmpdir(),
       logFile,
       exitCodeFile,
       env: { ...process.env, FAKE_MODE: 'crash' },
-    });
+    }));
     assert.equal(typeof pid, 'number');
     assert.ok(pid > 0);
 
-    const deadline = Date.now() + 5000;
+    const deadline = Date.now() + 10_000;
     let codeText = '';
     while (Date.now() < deadline) {
       if (fs.existsSync(exitCodeFile)) {
@@ -170,6 +188,7 @@ test('spawnToolDetached records child exit code to exitCodeFile', async () => {
     assert.equal(codeText, '3');
     assert.match(fs.readFileSync(logFile, 'utf8'), /something odd/);
   } finally {
+    await waitForPidExit(pid, 10_000);
     fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
