@@ -1,6 +1,6 @@
 {
   "name": "po-ai-team",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Run your AI coding tools as one team: a PO agent that never codes dispatches work to cheaper models by tier and falls back when quota runs out.",
   "author": {
     "name": "Lucas Britto"
